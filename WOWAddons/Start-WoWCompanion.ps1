@@ -43,7 +43,8 @@ try {
     Write-Output "魔兽陪伴精灵数据目录： $resolvedUserDataPath"
     Write-Output "魔兽陪伴精灵程序目录： $CompanionPath"
     $appPath = Join-Path $CompanionPath 'apps\stage-tamagotchi'
-    $packaged = Join-Path $appPath 'dist-portable-2.28.0\win-unpacked\wow-companion.exe'
+    $packagedVersion = '2.29.3'
+    $packaged = Join-Path $appPath "dist-portable-$packagedVersion\win-unpacked\wow-companion.exe"
     $usePackaged = -not $Dev -and (Test-Path -LiteralPath $packaged -PathType Leaf)
     if (-not $usePackaged) {
         if (-not (Test-Path -LiteralPath (Join-Path $CompanionPath 'node_modules'))) {
@@ -59,7 +60,7 @@ try {
     if ($usePackaged) {
         $executable = $packaged
         $workingDirectory = Split-Path $packaged -Parent
-        Write-Output '使用已构建的魔兽陪伴精灵 2.28.0。'
+        Write-Output "使用已构建的魔兽陪伴精灵 $packagedVersion。"
     }
     else {
         $executable = Join-Path $appPath 'node_modules\electron\dist\electron.exe'

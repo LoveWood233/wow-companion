@@ -218,7 +218,7 @@ try {
 
     Reset-Mocks
     $env:APP_USER_DATA_PATH = $environment
-    $packagedDirectory = Join-Path $appPath 'dist-portable-2.27.1\win-unpacked'
+    $packagedDirectory = Join-Path $appPath 'dist-portable-2.29.3\win-unpacked'
     [IO.Directory]::CreateDirectory($packagedDirectory) | Out-Null
     $packaged = Join-Path $packagedDirectory 'wow-companion.exe'
     [IO.File]::WriteAllText($packaged, '')

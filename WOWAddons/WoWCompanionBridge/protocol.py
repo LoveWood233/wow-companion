@@ -883,7 +883,53 @@ def _validate_archive_exploration(data: object) -> None:
     _archive_unique(entry["mapId"] for entry in maps)
 
 
+def _validate_archive_journal(data: object) -> None:
+    from datetime import date
+
+    _archive_fields(data, {"entries"})
+    entries = _archive_list(data["entries"], 12)
+    for row in entries:
+        common = {"id", "kind", "at", "updatedAt", "level", "map", "zone", "deaths"}
+        if not isinstance(row, dict):
+            raise FrameError("Invalid journal entry")
+        outdoor = row.get("kind") == "outdoor-death"
+        if outdoor:
+            _archive_fields(row, common | {"day"})
+            try:
+                if date.fromisoformat(row["day"]).isoformat() != row["day"]:
+                    raise ValueError()
+            except (TypeError, ValueError):
+                raise FrameError("Invalid journal day") from None
+        elif row.get("kind") == "instance-run":
+            _archive_fields(row, common | {"instanceID", "difficultyID", "instanceType", "completed", "equipment"})
+            _archive_id(row["instanceID"])
+            _integer(row["difficultyID"], "difficultyID", 0, 2147483647)
+            _archive_boolean(row["completed"])
+            if row["instanceType"] not in ("party", "raid") or (row["instanceType"] == "party" and not row["completed"]):
+                raise FrameError("Unconfirmed dungeon journal entry")
+            equipment = _archive_list(row["equipment"], 19)
+            for item in equipment:
+                _archive_fields(item, {"slot", "itemID", "name"})
+                _integer(item["slot"], "slot", 1, 19)
+                _archive_id(item["itemID"])
+                _archive_name(item["name"])
+            _archive_unique(item["slot"] for item in equipment)
+        else:
+            raise FrameError("Invalid journal entry kind")
+        identifier = _text(row["id"], "id", 80)
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", identifier):
+            raise FrameError("Invalid journal entry ID")
+        _integer(row["map"], "map", int(outdoor), 2147483647)
+        _archive_name(row["zone"])
+        _integer(row["deaths"], "deaths", int(outdoor), 2147483647)
+        _integer(row["level"], "level", 1, 255)
+        _integer(row["at"], "at", 1, 4102444800)
+        _integer(row["updatedAt"], "updatedAt", row["at"], 4102444800)
+    _archive_unique(row["id"] for row in entries)
+
+
 _ARCHIVE_VALIDATORS = {
+    "journal": _validate_archive_journal,
     "progress": _validate_archive_progress,
     "reputation": _validate_archive_reputation,
     "lockouts": _validate_archive_lockouts,
@@ -905,6 +951,8 @@ def validate_archive(value: object) -> dict:
         _validate_archive_schedule(value)
     elif isinstance(section, str) and section in _ARCHIVE_VALIDATORS:
         _ARCHIVE_VALIDATORS[section](value["data"])
+        if section == "journal" and any(row["updatedAt"] > value["observedAt"] for row in value["data"]["entries"]):
+            raise FrameError("Journal entry is newer than its archive")
     else:
         raise FrameError("未知角色快照类型")
     return value
@@ -983,7 +1031,7 @@ def validate_pulse(value: object) -> dict:
     """A pulse renews a known character and carries optional activity observations."""
     fields = {"v", "kind", "s", "g", "q", "t", "on", "c", "d"}
     if (not isinstance(value, dict) or value.get("kind") != "pulse"
-            or not fields <= value.keys() or value.keys() - fields - {"p", "h", "lf", "w"}):
+            or not fields <= value.keys() or value.keys() - fields - {"p", "h", "lf", "w", "a", "f"}):
         raise FrameError("Compact heartbeat fields are invalid")
     _integer(value["v"], "v", 1, 1)
     _text(value["s"], "s", 40, identity=True)
@@ -995,6 +1043,12 @@ def validate_pulse(value: object) -> dict:
     if "lf" in value and value["lf"] is not True:
         raise FrameError("Compact heartbeat low-frequency mode is invalid")
     result = dict(value)
+    for key in ("a", "f"):
+        if key in value:
+            if type(value[key]) is not bool:
+                raise FrameError("Compact activity observations must be boolean")
+            if not value["on"]:
+                result.pop(key)
     if "p" in value:
         position = value["p"]
         if not isinstance(position, dict) or set(position) != {"map", "zone", "instanceType", "instanceID", "px", "py"}:
@@ -1195,6 +1249,12 @@ def validate_snapshot(value: object, protocol: str = "WCP1") -> dict:
         if type(item) is not bool:
             raise FrameError(f"字段 {key} 必须是布尔值")
         result[key] = item
+    for key in ("afk", "campfire"):
+        if key in value:
+            if type(value[key]) is not bool:
+                raise FrameError(f"字段 {key} 必须是布尔值")
+            if result["online"]:
+                result[key] = value[key]
     has_login, has_combat_ends = "loginId" in value, "combatEnds" in value
     if has_login != has_combat_ends:
         raise FrameError("字段 loginId、combatEnds 必须成对传入或同时省略")

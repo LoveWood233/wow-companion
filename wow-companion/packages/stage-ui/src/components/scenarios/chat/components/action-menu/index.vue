@@ -28,6 +28,7 @@ import { useBreakpoints } from '../../../../../composables/use-breakpoints'
 import { useElementScroll } from '../../composables/use-element-scroll'
 
 const props = withDefaults(defineProps<{
+  saveExchangeLabel?: string
   canCopy?: boolean
   canReply?: boolean
   canRetry?: boolean
@@ -50,6 +51,7 @@ const props = withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{
+  (e: 'saveExchange'): void
   (e: 'copy'): void
   (e: 'reply'): void
   (e: 'retry'): void
@@ -95,6 +97,7 @@ const copyFeedbackActive = shallowRef(false)
 
 const menuItems = computed(() => createChatActionMenuItems({
   canReply: props.canReply,
+  saveExchangeLabel: props.saveExchangeLabel,
   canCopy: props.canCopy && props.copyText.trim().length > 0,
   canRetry: props.canRetry,
   canDelete: props.canDelete,
@@ -266,6 +269,11 @@ async function handleAction(action: ChatActionMenuAction) {
       console.error('Failed to copy text:', errorMessageFromValue(error))
     }
 
+    return
+  }
+
+  if (action === 'saveExchange') {
+    emit('saveExchange')
     return
   }
 

@@ -192,6 +192,47 @@ async function expectElectronReplyBubble(screen: Awaited<ReturnType<typeof rende
 }
 
 describe('interactive area synchronized state', () => {
+  it('opens originals from an answer and from a proactive journal memory in desktop chat', async () => {
+    const { screen, chatSession } = await renderArea()
+    const ref = `${'a'.repeat(64)}.${'b'.repeat(64)}`
+    const first = { reference: ref, day: '2026-12-10', fact: { label: 'Forest' } }
+    const second = { reference: `${'c'.repeat(64)}.promotion-2`, day: '2026-12-11' }
+    chatSession.setSessionMessages('session-b', [
+      { id: 'question', role: 'user', content: 'Where did we go?' },
+      { id: 'reply', role: 'assistant', content: 'The forest.', slices: [{ type: 'tool-call', toolCall: { toolCallType: 'function', toolCallId: 'call', toolName: 'wow_character_journal', args: '{}' } }, { type: 'text', text: 'The forest.' }], tool_results: [{ id: 'call', result: JSON.stringify({ entries: [first] }) }] },
+      { id: 'memory', role: 'assistant', content: 'We reached rank two.', slices: [{ type: 'text', text: 'We reached rank two.' }], tool_results: [], proactive: { turnId: 'memory', source: 'wow-companion-chatter', journalSource: second } },
+    ])
+    await screen.getByRole('button', { name: /2026-12-10.*Forest/u }).click()
+    expect(openSettings).toHaveBeenCalledWith({ route: `/settings/wow-journal?ref=${ref}` })
+    await screen.getByRole('button', { name: /2026-12-11/u }).click()
+    expect(openSettings).toHaveBeenCalledWith({ route: `/settings/wow-journal?ref=${second.reference}` })
+  })
+  it('saves a selected exchange only after confirming its destination character', async () => {
+    const { screen, chatSession } = await renderArea()
+    const character = { game: 'forever', account: 'account-a', guid: 'Player-1' }
+    chatSession.setSessionMessages('session-b', [
+      { id: 'user-before', role: 'user', content: 'I enjoyed Ashenvale.' },
+      { id: 'reply', role: 'assistant', sourceUserMessageId: 'user-before', content: 'Let us visit again.', slices: [], tool_results: [] },
+    ])
+    openSettings.mockResolvedValueOnce([{ character, name: 'Ranger', realm: 'Test realm' }])
+    await screen.getByText('Let us visit again.', { exact: true }).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'wow-companion.memory.chat-journal.action' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect.element(dialog.getByText('I enjoyed Ashenvale.', { exact: true })).toBeVisible()
+    await expect.element(dialog.getByText('Let us visit again.', { exact: true })).toBeVisible()
+    expect(openSettings).not.toHaveBeenCalledWith(expect.objectContaining({ messageId: 'user-before' }))
+    openSettings.mockResolvedValueOnce(true)
+    await dialog.getByRole('button', { name: 'wow-companion.memory.chat-journal.action' }).click()
+    expect(openSettings).toHaveBeenCalledWith({
+      character,
+      chatSessionId: 'session-b',
+      messageId: 'user-before',
+      userText: 'I enjoyed Ashenvale.',
+      assistantText: 'Let us visit again.',
+    })
+    await expect.element(dialog.getByRole('status')).toHaveTextContent('wow-companion.memory.chat-journal.saved')
+  })
+
   beforeEach(async () => {
     await page.viewport(1280, 720)
   })

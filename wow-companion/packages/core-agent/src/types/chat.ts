@@ -44,13 +44,16 @@ export type ChatSlicesToolContent = ChatSlicesCard
 export type ChatSlices = ChatSlicesText | ChatSlicesToolCall | ChatSlicesToolCallResult | ChatSlicesSticker | ChatSlicesCard
 
 export interface ChatAssistantMessage extends AssistantMessage {
+  /** Identifies the user turn even if the surrounding history changes. */
+  sourceUserMessageId?: string
   /** True when transport failure ended this locally preserved response before completion. */
   interrupted?: true
   /**
    * Set on a reply to a stored notice. Like the notice, it never syncs to the cloud.
    * `turnId` identifies the send. `source` names what sent the notice.
+   * A local journal recall may carry an opaque link to its original entry for the owner.
    */
-  proactive?: { turnId: string, source: string }
+  proactive?: { turnId: string, source: string, journalSource?: { reference: string, day: string } }
   /** Sources returned by the provider, separate from text consumed by speech. */
   citations?: import('../messages/types').Citation[]
   search?: { id: string, status: 'in_progress' | 'searching' | 'completed' | 'failed' }

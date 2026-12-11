@@ -28,7 +28,8 @@ export interface EquipmentPromptHost {
   sessionId: () => string | undefined
   busy: (ownedTurnId?: string) => boolean
   muted: () => boolean
-  message: (offer: EquipmentOffer, comparison: EquipmentComparison) => string
+  equipmentMode?: (game: GameVersion, snapshot: Snapshot) => 'voice' | 'caption' | 'silent'
+  message: (offer: EquipmentOffer, comparison: EquipmentComparison, understated: boolean) => string
   review: (comparison: EquipmentComparison) => string
   speak: (sessionId: string, text: string) => EquipmentPromptPlayback
 }
@@ -41,6 +42,7 @@ interface Candidate {
   key: string
   identity: string
   muted: boolean
+  understated?: boolean
 }
 
 interface ActivePrompt extends Candidate {
@@ -113,7 +115,8 @@ export class EquipmentPromptController {
     if (assessment.verdict !== 'upgrade' && assessment.reason !== 'primary_upgrade_tradeoff')
       return
     const identity = JSON.stringify([game, offer.s, offer.g])
-    return { game, offer, comparison, identity, key: JSON.stringify([game, offer.s, offer.g, offer.id]), expiresAt: offer.until * 1000, muted: state.settings.muted }
+    const mode = this.host.equipmentMode?.(game, snapshot) ?? 'voice'
+    return { game, offer, comparison, identity, key: JSON.stringify([game, offer.s, offer.g, offer.id]), expiresAt: offer.until * 1000, muted: state.settings.muted || mode !== 'voice', understated: mode !== 'voice' }
   }
 
   private candidates(game: GameVersion, now: number): Candidate[] {
@@ -147,7 +150,12 @@ export class EquipmentPromptController {
       const identity = JSON.stringify([game, comparison.session, comparison.guid])
       if (comparison.id <= (this.seen.get(identity) ?? 0))
         continue
-      candidates.push({ game, comparison, identity, key: JSON.stringify([game, comparison.session, comparison.guid, comparison.id]), expiresAt: comparison.observedAt * 1000 + 180_000, muted: state.settings.muted })
+      const mode = this.host.equipmentMode?.(game, snapshot) ?? 'voice'
+      if (mode === 'silent') {
+        this.reviewed.set(identity, Math.max(this.reviewed.get(identity) ?? 0, comparison.id))
+        continue
+      }
+      candidates.push({ game, comparison, identity, key: JSON.stringify([game, comparison.session, comparison.guid, comparison.id]), expiresAt: comparison.observedAt * 1000 + 180_000, muted: state.settings.muted || mode === 'caption' })
     }
     return candidates
   }
@@ -218,7 +226,7 @@ export class EquipmentPromptController {
     const current: ActivePrompt = {
       ...candidate,
       sessionId,
-      view: { id: candidate.key, text: candidate.offer ? this.host.message(candidate.offer, candidate.comparison) : this.host.review(candidate.comparison), phase: 'speaking', deadline: null },
+      view: { id: candidate.key, text: candidate.offer ? this.host.message(candidate.offer, candidate.comparison, !!candidate.understated) : this.host.review(candidate.comparison), phase: 'speaking', deadline: null },
       // Slow speech synthesis still leaves ten seconds for a valid in-game offer.
       speechDeadline: Math.min(now + 120_000, candidate.expiresAt - 10_000),
       stopping: false,

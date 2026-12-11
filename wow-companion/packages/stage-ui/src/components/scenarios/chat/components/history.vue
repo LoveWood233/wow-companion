@@ -30,6 +30,7 @@ defineOptions({
 
 const props = withDefaults(defineProps<{
   messages: ChatHistoryItem[]
+  saveExchangeLabel?: (message: ChatHistoryItem) => string | undefined
   streamingMessage?: StreamingAssistantMessage
   sending?: boolean
   assistantLabel?: string
@@ -82,6 +83,7 @@ const props = withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{
+  (e: 'saveExchange', message: ChatHistoryItem): void
   (e: 'copyMessage', payload: { message: ChatHistoryItem, index: number, key: string | number }): void
   (e: 'deleteMessage', payload: { message: ChatHistoryItem, index: number, key: string | number }): void
   (e: 'replyMessage', payload: ChatHistoryReplyPayload): void
@@ -309,6 +311,7 @@ function emitToolCallRerun(
             />
             <ChatAssistantItem
               v-else-if="message.role === 'assistant'"
+              :save-exchange-label="sending && shouldShowPlaceholder(message) ? undefined : saveExchangeLabel?.(message)"
               :message="message"
               :label="labels.assistant"
               :reply-target="getReplyTarget(message)"
@@ -320,6 +323,7 @@ function emitToolCallRerun(
               :surface="surface"
               :tool-call-renderers="toolCallRenderers"
               :tool-call-widgets="toolCallWidgets"
+              @save-exchange="emit('saveExchange', message)"
               @copy="emitCopyMessage(message, index)"
               @delete="emitDeleteMessage(message, index)"
               @reply="emitReplyMessage(message)"

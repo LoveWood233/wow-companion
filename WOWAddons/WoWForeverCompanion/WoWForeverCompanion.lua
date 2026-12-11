@@ -17,6 +17,11 @@ local pendingWarning, warningTick, warningGUID
 local lowFrequency, characterArchive = ns.LowFrequency, ns.CharacterArchive
 local savingHistory = false
 local loginProgress
+local presencePulse = false
+local playerClasses = {
+    WARRIOR = true, HUNTER = true, MAGE = true, ROGUE = true, PALADIN = true, WARLOCK = true,
+    PRIEST = true, DRUID = true, SHAMAN = true, DEATHKNIGHT = true, MONK = true, DEMONHUNTER = true, EVOKER = true,
+}
 local hasFullPlayerName = false
 
 local function Call(fn, ...)
@@ -122,7 +127,7 @@ local function Export(final)
         local payload, clean = Protocol.Snapshot(state)
         if not payload then Print(L("遥测编码失败：") .. tostring(clean)); return end
         cachedSeq, cachedTick, currentJSON = state.seq, state.tick, payload
-        if state.online and state.guid ~= "" and state.name ~= "" and state.level > 0
+        if state.online and state.guid ~= "" and state.name ~= "" and state.level > 0 and playerClasses[state.class]
             and (not bootstrap or bootstrap.guid ~= state.guid) then
             bootstrap, bootstrapTick = clean, state.tick
         end
@@ -135,17 +140,18 @@ local function Export(final)
         local newActivity = locationTick == state.tick or healthTick == state.tick or (warning and warningTick == state.tick)
         local fullFrame = not (position or health or warning) or (not newActivity and state.tick % 2 == 0)
         if bootstrap and state.online and state.tick - bootstrapTick < 12
-            and (bootstrapTick == state.tick or fullFrame) then
+            and not presencePulse and (bootstrapTick == state.tick or fullFrame) then
             -- Repeat full metadata for screen calibration. Scene changes still describe the current scene.
             local frame = {}
             for key, value in pairs(bootstrap) do frame[key] = value end
-            for _, key in ipairs({ "seq", "tick", "map", "zone", "instanceType", "instanceID", "px", "py", "combat", "dead", "online" }) do
+            for _, key in ipairs({ "seq", "tick", "map", "zone", "instanceType", "instanceID", "px", "py", "combat", "dead", "online", "afk", "campfire" }) do
                 frame[key] = state[key]
             end
             cachedFrame = Protocol.Encode(frame)
         elseif bootstrap then
             cachedFrame = Protocol.EncodePulse(state, position, health, warning)
         end
+        presencePulse = false
         -- The client flushes these on reload/logout, never as live disk writes.
         db.snapshot, db.snapshotJSON = clean, payload
         if ns.OfflineHistory then ns.OfflineHistory.Observe(clean, payload, savingHistory, final) end
@@ -259,6 +265,10 @@ local function Sample(preserveScene)
     if not ready then return end
     local guid = Text(Call(UnitGUID, "player"), nil, 48)
     SamplePlayerName(guid)
+    if guid ~= state.guid then
+        state.class = ""
+        if guid and bootstrap and bootstrap.guid ~= guid then bootstrap, bootstrapTick, cachedFrame = nil, nil, nil end
+    end
     state.guid = guid or state.guid or ""
     state.loginId, state.combatEnds = nil, nil
     if online and guid and loginProgress and loginProgress.guid == guid then
@@ -274,7 +284,8 @@ local function Sample(preserveScene)
     if pendingLevel then level = math.max(level, pendingLevel) end
     state.level = level
     local ok, _, class = pcall(UnitClass, "player")
-    if ok then state.class = Text(class, state.class or "", 20) end
+    class = ok and Text(class, nil, 20) or nil
+    if guid and class and playerClasses[class] then state.class = class end
     local specAPI = C_SpecializationInfo
     local getSpec = specAPI and specAPI.GetSpecialization or GetSpecialization
     local getSpecInfo = specAPI and specAPI.GetSpecializationInfo or GetSpecializationInfo
@@ -291,6 +302,10 @@ local function Sample(preserveScene)
         state.instanceType, state.instanceID = SampleInstance()
     end
     state.online, state.combat, state.dead = online, combat, dead
+    local afk, campfire
+    if online and guid and ns.PlayerPresence then afk, campfire = ns.PlayerPresence.Capture() end
+    presencePulse = bootstrap ~= nil and bootstrap.guid == guid and (state.afk ~= afk or state.campfire ~= campfire)
+    state.afk, state.campfire = afk, campfire
     if pendingWarning and (not online or dead or not guid or guid ~= warningGUID
         or state.map ~= pendingWarning.map or state.instanceType ~= "none") then
         pendingWarning = nil
@@ -375,6 +390,7 @@ local function Initialize()
     if characterArchive and lowFrequency then characterArchive.Initialize(state, db, lowFrequency.Submit, lowFrequency.SaveLocal) end
     if ns.Calendar then ns.Calendar.Initialize(db, lowFrequency and lowFrequency.Submit, lowFrequency and lowFrequency.interval) end
     if ns.GroupBuffs then ns.GroupBuffs.Initialize() end
+    if ns.Journal then ns.Journal.Initialize(state, db) end
     ConfirmEquip.Initialize(state, config, Transfer.AddSwap, Print, function(offer)
         Transfer.SetOffer(offer)
         if ready then Export() end
@@ -410,6 +426,7 @@ local function Initialize()
         ns.Talents.Tick()
         ns.WeaponSkills.Tick()
         if lowFrequency then lowFrequency.Tick() end
+        if ns.Journal then ns.Journal.Tick() end
         Export()
     end)
     -- Keep business heartbeats at one second while each data frame remains visible for 250 ms.
@@ -425,7 +442,7 @@ pcall(events.RegisterEvent, events, "UPDATE_INSTANCE_INFO")
 if characterArchive then
     for event in pairs(characterArchive.Events) do pcall(events.RegisterEvent, events, event) end
 end
-for _, event in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH" }) do pcall(events.RegisterEvent, events, event) end
+for _, event in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_AURA", "PLAYER_FLAGS_CHANGED" }) do pcall(events.RegisterEvent, events, event) end
 for _, event in ipairs({ "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "PLAYERREAGENTBANKSLOTS_CHANGED", "BANK_TABS_CHANGED", "PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED" }) do pcall(events.RegisterEvent, events, event) end
 for _, event in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "PLAYER_LOGOUT", "PLAYER_MONEY", "PLAYER_LEVEL_UP", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "PLAYER_SPECIALIZATION_CHANGED", "NEUTRAL_FACTION_SELECT_RESULT", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "ITEM_PUSH", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT" }) do events:RegisterEvent(event) end
 for _, event in ipairs({"QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_WATCH_UPDATE", "QUEST_TURNED_IN"}) do events:RegisterEvent(event) end
@@ -437,6 +454,16 @@ for _, event in ipairs({"SKILL_LINES_CHANGED", "CHAT_MSG_SKILL", "UNIT_STATS"}) 
 events:SetScript("OnEvent", function(_, event, arg1, arg2)
     if event == "ADDON_LOADED" then if arg1 == addonName then Initialize() end; return end
     if not ready then return end
+    if ns.Journal and event ~= "PLAYER_ENTERING_WORLD" then ns.Journal.OnEvent(event, arg1, arg2) end
+    if event == "UNIT_AURA" or event == "PLAYER_FLAGS_CHANGED" then
+        if Public(arg1) ~= "player" or not online then return end
+        if ns.PlayerPresence and Call(UnitGUID, "player") == state.guid then
+            local afk, campfire = ns.PlayerPresence.Capture()
+            if state.afk == afk and state.campfire == campfire then return end
+        end
+        Sample()
+        return
+    end
     if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
         if Public(arg1) == "player" and online and combat and not dead and not lowThisFight then Sample() end
         return
@@ -462,6 +489,7 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
         if type(isCombat) == "boolean" then combat = isCombat end
         if type(isDead) == "boolean" then dead = isDead end
         ScheduleRefresh()
+        if ns.Journal then ns.Journal.OnEvent(event) end
         if characterArchive then characterArchive.Enter() end
         Equipment.OnEvent(event, arg1, arg2)
     elseif event == "PLAYER_LEAVING_WORLD" or event == "PLAYER_LOGOUT" then

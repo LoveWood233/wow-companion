@@ -258,6 +258,16 @@ describe('portable backup and durable cold restore', () => {
     await memory.remember({ personaId: 'ranger', kind: 'preference', text: 'Exported preference.' })
     await memory.setLimit({ personaId: 'ranger', limit: 2000 })
     await memory.claimNotice({ personaId: 'ranger', kind: 'context-limited' })
+    await memory.setActivePersona('ranger')
+    const bridge = loadoutBridgeFixture()
+    await memory.observe({ game: 'forever', bridge })
+    const snapshot = { ...bridge.snapshot!, seq: 2, tick: 2, map: 63, zone: 'Ashenvale' }
+    await memory.observe({ game: 'forever', bridge: {
+      ...bridge,
+      snapshot,
+      eventCursor: 1,
+      events: [{ id: 1, type: 'zone', snapshot, title: '', detail: '', demo: false, timestamp: new Date().toISOString() }],
+    } })
     const saved = await memory.serializeBackup()
     const settingsOnly = { settings: true, history: false, chats: false }
     await backups.export(incoming, settingsOnly, exported)
@@ -274,6 +284,8 @@ describe('portable backup and durable cold restore', () => {
     const restored = new CompanionMemoryRepository(path)
     await restored.load()
     expect(restored.read({ personaId: 'ranger' }).capacity).toEqual({ limit: 2000, used: 1, full: false })
+    const character = { game: 'forever' as const, account: snapshot.account, guid: snapshot.guid }
+    expect(restored.read({ personaId: 'mage', character }).relationship).toMatchObject({ level: 1, interactions: 1, characterLevel: 80 })
     expect(await restored.claimNotice({ personaId: 'ranger', kind: 'context-limited' })).toBe(false)
     expect((await backups.status()).last?.outcome).toBe('restored')
   })

@@ -148,7 +148,7 @@ flowchart LR
 
 DSH 使用 A/B 视频切换及透明 2D Canvas。`dsh-pet-alpha.ts` 处理透明度采样，不能恢复不兼容的旧 WebGL 路径。动画包含休息、交互、思考、说话及情绪反馈。跨屏漫游和抛掷物理尚未接入。
 
-内置资源在 `wow-companion/apps/stage-tamagotchi/src/renderer/public/dsh-pet/builtin/`，保留随附的 MIT LICENSE。运行时不依赖原始 `F:\github_repository\dsh-pet`。第三方宠物通过 `pack.json` 和白名单 WebM 导入，复制到用户目录，使用 `dsh-pet://` 私有协议访问。导入保留路径、符号链接、数量和大小校验，不能直接加载任意本地路径。
+职业动画保存在仓库的 `assets/video-webm/<职业>/`，打包后位于 `resources/wow-class-videos-webm/<职业>/`。桌面端按登录角色选择职业，通过 `dsh-pet://classes/` 播放动作清单中的透明 VP9 WebM。首次启动显示战士。替换素材时保留清单中的文件名，保持视频的透明通道。[动作清单](wow-companion/apps/stage-tamagotchi/src/shared/dsh-pet-actions.json) · [素材预览](WOWAddons/reports/class-webm-preview/index.html)
 
 ### 4.3 插件中心和数据中台
 
@@ -260,19 +260,38 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File apps/stage-tamagotchi/sc
 
 ### 7.3 Windows x64 打包
 
-下面在 `wow-companion/apps/stage-tamagotchi/` 运行，先确认 `files.ts` 中产品版本与输出目录一致。
+以下命令在 `wow-companion/apps/stage-tamagotchi/` 运行。将版本号与 `scripts/companion-release/files.ts` 中的产品版本保持一致。构建电脑需要 Python 3.11 或更新版本。其他玩家的电脑直接使用发行包自带的运行环境。
 
 ```powershell
 $env:CSC_IDENTITY_AUTO_DISCOVERY = 'false'
-pnpm exec electron-builder --config electron-builder.config.ts --dir --win --x64 --publish never --config.extraMetadata.version=2.28.0 --config.directories.output=dist-portable-2.28.0
-pnpm exec electron-builder --config electron-builder.config.ts --win nsis --x64 --prepackaged .\dist-portable-2.28.0\win-unpacked --publish never --config.extraMetadata.version=2.28.0 --config.directories.output=dist-setup-2.28.0
+$env:ELECTRON_BUILDER_COMPRESSION_LEVEL = '1'
+pnpm -F '@wow-companion/i18n' build
+pnpm run build
+pnpm exec electron-builder --config electron-builder.config.ts --dir --win --x64 --publish never --config.directories.output=dist-portable-2.29.3
+pnpm exec electron-builder --config electron-builder.config.ts --win nsis --x64 --prepackaged .\dist-portable-2.29.3\win-unpacked --publish never --config.directories.output=dist-setup-2.29.3
+$installer = Get-ChildItem .\dist-setup-2.29.3 -Recurse -File -Filter 'wow-companion-2.29.3-windows-x64-setup.exe' | Select-Object -First 1
+$delivery = '..\..\..\WOWAddons\WoWCompanion-2.29.3-windows-x64-setup.exe'
+Copy-Item -LiteralPath $installer.FullName -Destination $delivery
+'{0}  {1}' -f (Get-FileHash -LiteralPath $delivery -Algorithm SHA256).Hash.ToLowerInvariant(), (Split-Path $delivery -Leaf) | Set-Content -Encoding ascii "$delivery.sha256"
 ```
 
-首次打包需要下载对应 Electron 和打包工具。本机已有 `WOWAddons/.cache/electron-sdk-43.4.1` 时，第一条命令可附加 `--config.electronDist=<项目根目录>\WOWAddons\.cache\electron-sdk-43.4.1`。这个缓存不会随 Git 提供。
+首次打包需要下载 Electron 和构建工具。本机已有对应的 Electron 43.4.1 缓存时，可给第一条 `electron-builder` 命令附加 `--config.electronDist=<项目根目录>\WOWAddons\.cache\electron-sdk-43.4.1`。跨版本升级 Electron 时要同步确认缓存里的实际运行时版本。
 
-`electron-builder.config.ts` 会从同级产品目录中的 `WOWAddons/` 收集插件、桥接白名单、指南和数据。版本与哈希清单由 `scripts/companion-release/files.ts` 生成。不要手工修改打包输出中的源码来代替重新构建。
+`electron-builder.config.ts` 从 `WOWAddons/` 收集四个游戏插件目录、桥接程序、数据库和指南，从 `assets/video-webm/` 按正式职业和动作清单收集 912 段透明 VP9 视频，安装到 `resources/wow-class-videos-webm/`。完整目录下 `wow-companion-update.json` 包含逐文件的大小和 SHA-256。两套陪伴插件、桥接、Python 的版本与哈希位于 `resources/wow-companion-release.json`。发布清单的应用版本应等于安装后的 `app.getVersion()`。
 
-预期安装包名为 `WoWCompanion-2.28.0-windows-x64-setup.exe`。当前安装包未配置代码签名证书。发布前用临时 profile 检查版本、主窗口、设置、DSH、桥接退出和内置 Python，再检查安装／卸载及用户数据保留。
+八套正式职业动画合计 399,555,511 字节。Windows 交付文件为 [2.29.3 离线安装程序](WOWAddons/WoWCompanion-2.29.3-windows-x64-setup.exe) 和 [SHA-256 校验文件](WOWAddons/WoWCompanion-2.29.3-windows-x64-setup.exe.sha256)。将 EXE 复制到目标电脑，双击并选择安装目录即可。可运行 `Get-FileHash -Algorithm SHA256 .\WoWCompanion-2.29.3-windows-x64-setup.exe` 核对下载完整性。
+
+2.29.3 增加桌宠身体长按 0.5 秒进入悬空的操作。安装程序为 1,085,521,125 字节，SHA-256 为 `ba3104d2449554b7032de5666f539f8809f406b11f10926d79ab9cf6d8e49a95`。最终安装包的 1,288 项文件校验记录见 `logs/2293-delivery-inventory.log`。
+
+2.29.2 安装程序为 1,085,519,185 字节，SHA-256 为 `1261c9faaff25c7d16e3446ff39c7528b918512836afab0da9bfc42dfeeb3e6b`。从最终安装程序解出的 1,288 项文件全部通过大小与 SHA-256 校验，含八个职业的 912 个透明动画。记录位于 `logs/2292-delivery-inventory.log`。
+
+2.29.1 安装程序为 1,085,518,231 字节，SHA-256 为 `f5e8210d8e5f5809c496dbe938bfdc05202f5abe999ad9e279ad10801497af32`。已从最终安装程序解出并校验 1,288 项文件。用独立资料在仓库外启动其中的桌面程序，实测战士和法师均能显示透明动画并响应点击。逐文件校验及启动记录分别在 `logs/2291-webm-installer-payload-verified.log` 和 `logs/2291-webm-installer-runtime.log`。
+
+新版本发布前，用独立个人资料从仓库外启动打包的 EXE，检查职业动画、角色手记、约定、语言和内置桥接。用 SHA-256 检查安装文件完整性，在隔离环境中测试全新安装、从旧版升级以及卸载后个人资料是否保留。
+
+2026-12-11 生成的 2.29.0 Windows x64 离线 ZIP 为 6,664,849,892 字节，SHA-256 为 `c7c6e78f624b4455c9ea37234a16a3ab40494d1b8b32afd5ea1640e9ad70f765`。已校验 1,288 个发行文件，其中有 106 项插件、桥接与 Python 配套资源。八个职业各 114 段动画与源文件逐一对照通过。已在仓库外用独立资料启动打包 EXE，显示战士动画，从桌宠进入角色手记，打开约定并成功保存收藏。已验证新文案的 12 个语言版本存在于打包文件中。
+
+从上述 2.29.0 ZIP 提取的两个文件已在 Wine 9 的独立注册表和个人资料中实际执行安装。全新安装与 2.28.0 升级分别通过全部 1,288 个已安装文件的哈希校验。缺少或损坏数据包时安装程序返回 13，并在替换旧版前退出。升级后卸载会移除程序和卸载项，测试角色手记保持原哈希。Windows 原生 EXE 启动与上述隔离安装分别验收。两组仓库启动器回归共 27 个场景通过。
 
 `WOWAddons/build-delivery.py` 是历史 2.20 增量源码包脚本，含固定旧基线。仓库层级已经改变，不能把它当成当前完整源码交接入口。维护该脚本前先重新设计 Git 路径、版本和收集范围。
 
@@ -352,6 +371,20 @@ python -m unittest discover -s tests -v
 本轮正式服267项通过、7项按版本跳过；无限服280项通过、1项按版本跳过。85%亮格在原解码器与非均匀缩放恢复中通过。当前桌面目录的外置插件资源已同步，342个发行文件和89项配套资源完整性核对通过；未重编译桌面EXE或重建独立安装程序。
 
 当前没有新增协议或桌面界面。详见 `logs/transport-perf-20261108/` 的模拟编码、真实CRC吞吐与几何解码验证。本机插件安装后需要游戏内 `/reload`。独立安装EXE需在下次完整构建时纳入此后续优化。
+
+### 8.3 角色手记、约定与好感阶段纪念（2.29.0）
+
+好感、进行中的约定、收藏、批注和手记的归属键由游戏版本、账号和角色 GUID 共同组成。职业精灵卡决定说话的性格。新增字段都兼容旧存档。阶段纪念直接使用已持久化的好感升级记录，旧记录没有本次登录标识时只供翻阅。
+
+| 改动入口 | 开发时应保留的行为 |
+| --- | --- |
+| `wow-companion/apps/stage-tamagotchi/src/main/services/wow-companion/wow-companion-memory.ts` | 主进程序列化写入。一个节点只算一次互动，每次晋级清空本阶段计数。并发确认同一次纪念时只有一个请求可以成功。 |
+| `wow-agreements.ts`、`wow-agreement-tool.ts`、`wow-agreements.vue` | 三个进行中约定的限额在存档层执行。只有可靠的角色地图观测能自动完成到访约定。主观约定支持用户手动确认。 |
+| `wow-journal-question.ts`、`wow-journal-dialogue.ts`、`wow-journal-source.vue` | 玩家主动询问时只返回可证实的角色事实和原文链接。同名角色或多条匹配应先消歧。普通搜索不包含对话摘录、精灵点评或未指定的玩家批注。 |
+| `wow-journal-recall.ts`、`wow-companion-chatter-policy.ts`、`wow-journal-milestone.ts` | 闲聊和晋级时回忆收藏，共用每角色每次游戏登录一次的额度。生成前与呈现前核对当前角色、场景和阅读权限。最终显示了收藏回忆才记录使用。 |
+| `wow-companion-event-preferences.ts`、`wow-companion-event-conversation.ts` | 当前角色的显式事件设置优先，通用设置在角色未指定时生效。临时安静绑定真实游戏登录。 |
+
+浏览器回归使用虚构人物和测试模型。真实模型验收仅通过设置中选择的服务发送虚构角色短句，不使用真实手记、玩家资料和聊天记录。离线安装包不应包含开发机的 API Key 或游戏人物数据。
 
 ## 9. 数据、密钥与备份
 

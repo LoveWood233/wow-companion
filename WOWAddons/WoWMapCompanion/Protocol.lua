@@ -3,7 +3,7 @@
 local _, ns = ...
 local Protocol = {}
 ns.Protocol = Protocol
-local keys = { "v", "session", "loginId", "combatEnds", "seq", "tick", "guid", "name", "realm", "level", "class", "faction", "race", "spec", "map", "instanceType", "instanceID", "px", "py", "zone", "combat", "dead", "online", "account", "moneyEpoch", "copper", "earned", "spent" }
+local keys = { "v", "session", "loginId", "combatEnds", "seq", "tick", "guid", "name", "realm", "level", "class", "faction", "race", "spec", "map", "instanceType", "instanceID", "px", "py", "zone", "combat", "dead", "online", "account", "moneyEpoch", "copper", "earned", "spent", "afk", "campfire" }
 local limits = { session = 40, guid = 48, name = 48, realm = 48, class = 20, zone = 96 }
 
 local function Public(value)
@@ -91,7 +91,8 @@ function Protocol.JSON(snapshot)
         elseif kind == "number" and value == value and value ~= math.huge and value ~= -math.huge then encoded = string.format("%.0f", value)
         else encoded = "null" end
         if (includeScene or (key ~= "instanceType" and key ~= "instanceID"))
-            and (includeLogin or (key ~= "loginId" and key ~= "combatEnds")) then
+            and (includeLogin or (key ~= "loginId" and key ~= "combatEnds"))
+            and ((key ~= "afk" and key ~= "campfire") or (Public(snapshot.online) == true and kind == "boolean")) then
             items[#items + 1] = Escape(key) .. ":" .. encoded
         end
     end
@@ -159,7 +160,15 @@ function Protocol.Snapshot(snapshot)
         or clean.map ~= clean.map or clean.map < 1 or clean.map > 10000000 or clean.map ~= math.floor(clean.map) then
         clean.px, clean.py = nil, nil
     end
+    for _, key in ipairs({ "afk", "campfire" }) do
+        if clean.online ~= true or type(clean[key]) ~= "boolean" then clean[key] = nil end
+    end
     local payload = Protocol.JSON(clean)
+    -- Presence also travels in every pulse and cannot displace the full login identity.
+    if #payload > 504 and (clean.afk ~= nil or clean.campfire ~= nil) then
+        clean.afk, clean.campfire = nil, nil
+        payload = Protocol.JSON(clean)
+    end
     -- Preserve faction, IDs and counters. Shrink display labels before dropping the whole race label.
     for _, key in ipairs({ "zone", "realm", "name" }) do
         while #payload > 504 and #clean[key] > 0 do
@@ -195,17 +204,26 @@ function Protocol.EncodePulse(snapshot, position, health)
         .. ',"on":' .. tostring(snapshot.online) .. ',"c":' .. tostring(snapshot.combat)
         .. ',"d":' .. tostring(snapshot.dead)
     if snapshot.lowFrequency then payload = payload .. ',"lf":true' end
-    if position then
-        local px, py = Coordinate(position.px), Coordinate(position.py)
-        if not px or not py or position.map == 0 then px, py = nil, nil end
-        local zone = position.zone
-        if #zone > 64 then zone = Protocol.UTF8Prefix(zone, 64) end
-        payload = payload .. ',"p":{"map":' .. position.map .. ',"zone":' .. Escape(zone)
-            .. ',"instanceType":' .. Escape(position.instanceType) .. ',"instanceID":' .. tostring(position.instanceID or "null")
-            .. ',"px":' .. tostring(px or "null") .. ',"py":' .. tostring(py or "null") .. '}'
+    if Public(snapshot.online) == true then
+        for _, field in ipairs({ { "afk", "a" }, { "campfire", "f" } }) do
+            local value = Public(snapshot[field[1]])
+            if type(value) == "boolean" then payload = payload .. ',"' .. field[2] .. '":' .. tostring(value) end
+        end
     end
     if health then
         payload = payload .. ',"h":{"id":' .. health.id .. ',"percent":' .. health.percent .. '}'
+    end
+    if position then
+        local px, py = Coordinate(position.px), Coordinate(position.py)
+        if not px or not py or position.map == 0 then px, py = nil, nil end
+        local zone = Protocol.UTF8Prefix(position.zone, 64)
+        local prefix = ',"p":{"map":' .. position.map .. ',"zone":'
+        local suffix = ',"instanceType":' .. Escape(position.instanceType) .. ',"instanceID":' .. tostring(position.instanceID or "null")
+            .. ',"px":' .. tostring(px or "null") .. ',"py":' .. tostring(py or "null") .. '}'
+        local escaped = Escape(zone)
+        local excess = #payload + #prefix + #escaped + #suffix + 1 - 504
+        if excess > 0 then escaped = Escape(Protocol.UTF8Prefix(zone, math.max(0, #zone - excess))) end
+        payload = payload .. prefix .. escaped .. suffix
     end
     return Protocol.Frame(payload .. '}')
 end

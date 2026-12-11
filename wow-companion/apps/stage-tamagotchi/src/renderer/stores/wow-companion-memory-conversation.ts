@@ -3,6 +3,7 @@ import type { Tool } from '@xsai/shared-chat'
 
 import type { GameVersion, Snapshot } from '../../shared/wow-companion'
 import type { MemoryCharacter, RememberMemory } from '../../shared/wow-companion-memory'
+import type { AgreementPort } from './wow-agreement-tool'
 import type { useWowCompanionMemoriesStore } from './wow-companion-memories'
 
 import { errorMessageFrom } from '@moeru/std'
@@ -10,6 +11,7 @@ import { rawTool } from '@xsai/tool'
 import { maxLength, minLength, nullable, parse, picklist, pipe, strictObject, string } from 'valibot'
 import { toJsonSchema } from 'xsschema'
 
+import { agreementTool } from './wow-agreement-tool'
 import { buildCompanionMemoryContext } from './wow-companion-chatter-context'
 
 type MemoryPort = Pick<ReturnType<typeof useWowCompanionMemoriesStore>, 'readFor' | 'remember' | 'edit' | 'suppress' | 'forget'>
@@ -69,6 +71,7 @@ export class CompanionMemoryConversation {
 
   constructor(private readonly options: {
     memory: MemoryPort
+    agreements?: AgreementPort
     player: () => Player | undefined
     notify: (kind: 'saved' | 'forgotten' | 'suppressed' | 'updated') => void
     now?: () => number
@@ -130,12 +133,13 @@ export class CompanionMemoryConversation {
       now: this.now(),
       ...(bound.player ? { game: bound.player.game, snapshot: bound.player.snapshot } : {}),
     })
-    return [await rawTool({
+    const tools: Tool[] = [await rawTool({
       name: 'wow_companion_memory',
       description: [
         'Manage Warcraft companion memories for this owner turn. The host binds the companion and current game character.',
         'Use this tool for Warcraft preferences and current adventure goals instead of builtIn_writeMemory.',
-        'Save explicitly stated lasting preferences with remember. Save temporary plans with goal, never as permanent preferences.',
+        'For event delivery preferences or temporary quiet, use wow_event_preferences instead. These controls must change the application state.',
+        'Save explicitly stated lasting preferences with remember. Save temporary plans with goal. Use wow_character_agreements for an explicit promise that carries across logins.',
         'Use experience for a meaningful event explicitly described by the owner, bound to the current Warcraft character.',
         'Preserve what the owner actually said. Do not infer mood, diagnose feelings, or turn a reaction into a lasting preference.',
         'For an uncertain inference, use propose and ask whether to remember it. Do not claim it is saved.',
@@ -244,6 +248,9 @@ export class CompanionMemoryConversation {
         return JSON.stringify({ ok: true, saved: true })
       },
     })]
+    if (bound.player && this.options.agreements)
+      tools.push(await agreementTool(this.options.agreements, input, character(bound.player), () => this.current(bound)))
+    return tools
   }
 
   /** Session ownership changes discard pending confirmations and captured tool scopes. */

@@ -22,11 +22,12 @@
 ## Title-ruRU: Спутник WoW · Forever
 ## Notes-ruRU: Передача данных персонажа и подтверждение смены экипировки в игре.
 ## Author: WoWForeverCompanion
-## Version: 1.22.0
+## Version: 1.23.0
 ## SavedVariables: WoWForeverCompanionDB
 
 Localization.lua
 Protocol.lua
+PlayerPresence.lua
 Money.lua
 Equipment.lua
 Transfer.lua
@@ -44,6 +45,8 @@ Talents.lua
 WeaponSkills.lua
 Calendar.lua
 GroupBuffs.lua
+JournalCompletion.lua
+Journal.lua
 ExplorationLevels.lua
 ExplorationWarning.lua
 EquipmentCompare.lua

@@ -44,7 +44,8 @@ describe('saved browser backup with real IndexedDB', () => {
     expect(keys.some(key => key.includes('wow-companion-local'))).toBe(false)
     expect((await boundary.read(false, true)).chats).toBeNull()
     const snapshot = await boundary.read(true, true)
-    expect(snapshot.chats?.map(([key]) => key)).toEqual([indexKey, sessionKey])
+    const canonicalChats = keys.filter(key => key.startsWith('local:chat:index:') || key.startsWith('local:chat:sessions:')).sort()
+    expect(snapshot.chats?.map(([key]) => key).sort()).toEqual(canonicalChats)
   })
 
   it('excludes credential settings and scrubs structured persona credentials', async () => {

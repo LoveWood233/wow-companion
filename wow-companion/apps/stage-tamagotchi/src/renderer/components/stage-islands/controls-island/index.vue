@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { defineInvoke } from '@moeru/eventa'
 import { refDebounced, useFocusWithin, useIntervalFn, useMouseInElement, useMousePressed, useNow } from '@vueuse/core'
-import { useElectronEventaContext, useElectronEventaInvoke, useElectronMouseInElement } from '@wow-companion/electron-vueuse'
+import { useElectronEventaInvoke, useElectronMouseInElement } from '@wow-companion/electron-vueuse'
 import { IS_DEV } from '@wow-companion/stage-shared'
 import { HearingConfigDialog, InboxPanel } from '@wow-companion/stage-ui/components'
 import { useInboxStore } from '@wow-companion/stage-ui/stores/inbox'
@@ -22,11 +21,9 @@ import ControlsIslandWowLauncher from './controls-island-wow-launcher.vue'
 import IndicatorMicVolume from './indicator-mic-volume.vue'
 
 import {
-  electron,
   electronAppQuit,
   electronCenterMainWindow,
   electronOpenSettings,
-  electronStartDraggingWindow,
   electronWindowSetAlwaysOnTop,
 } from '../../../../shared/eventa'
 import { useControlsIslandLayout } from './use-controls-island-layout'
@@ -35,6 +32,7 @@ import { useControlsIslandPlacement } from './use-controls-island-placement'
 interface Emits {
   /** Reports whether an active interaction must delay placement changes. */
   interactionChange: [active: boolean]
+  moveHandlePress: [event: PointerEvent]
 }
 
 const props = withDefaults(defineProps<{
@@ -43,6 +41,7 @@ const props = withDefaults(defineProps<{
    * page owns the cursor signals and decides this.
    */
   cursorAway?: boolean
+  nativeMove?: boolean
 }>(), {
   cursorAway: false,
 })
@@ -72,11 +71,9 @@ const { dock, isLeft, isTop, motionPhase } = placement
 
 const settingsAudioDeviceStore = useSettingsAudioDevice()
 const settingsStore = useSettings()
-const context = useElectronEventaContext()
 const { enabled } = storeToRefs(settingsAudioDeviceStore)
 const { alwaysOnTop, controlsIslandIconSize } = storeToRefs(settingsStore)
 const openSettings = useElectronEventaInvoke(electronOpenSettings)
-const isLinux = useElectronEventaInvoke(electron.app.isLinux)
 const quitApp = useElectronEventaInvoke(electronAppQuit)
 const setAlwaysOnTop = useElectronEventaInvoke(electronWindowSetAlwaysOnTop)
 const centerMainWindow = useElectronEventaInvoke(electronCenterMainWindow)
@@ -324,14 +321,6 @@ const panelPositionClasses = computed(() => {
 
   return ['origin-bottom-right']
 })
-
-/**
- * This is a know issue (or expected behavior maybe) to Electron.
- * We don't use this approach on Linux because it's not working.
- *
- * See `apps/stage-tamagotchi/src/main/windows/main/index.ts` for handler definition
- */
-const startDraggingWindow = !isLinux() ? defineInvoke(context.value, electronStartDraggingWindow) : undefined
 
 function refreshWindow() {
   window.location.reload()
@@ -701,7 +690,12 @@ function resetMainWindowPosition() {
           />
 
           <ControlButtonTooltip side="inward">
-            <ControlButton :button-style="adjustStyleClasses.button" :class="['cursor-move', { 'drag-region': isLinux }]" @mousedown="startDraggingWindow?.()">
+            <ControlButton
+              :button-style="adjustStyleClasses.button"
+              :aria-label="t('tamagotchi.stage.controls-island.drag-to-move-window')"
+              :class="['cursor-move touch-none', { 'drag-region': nativeMove }]"
+              @pointerdown="emit('moveHandlePress', $event)"
+            >
               <div :class="['i-ph:arrows-out-cardinal text-neutral-800 dark:text-neutral-300', adjustStyleClasses.icon]" />
             </ControlButton>
             <template #tooltip>

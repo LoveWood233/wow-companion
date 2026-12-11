@@ -514,7 +514,63 @@ chatter:
   regular-scene-inherit: 'Minutos: 0 usa o intervalo básico acima. Caso contrário, escolha de 2 a 30. A exigência de combates continua válida.'
   scene-description: 'Usa frequências das áreas externas e instâncias observadas. Áreas desconhecidas e JxJ usam as frequências básicas. O intervalo comum continua durante o combate. Os temporizadores de captura são independentes.'
 
+event-preferences:
+  short-level_up: '{player} chegou ao nível {level}.'
+  short-death: 'Estou aqui, {player}.'
+  short-revive: 'Que bom ver você, {player}.'
+  equip: '{name}. {reason} Você pode confirmar a troca no jogo.'
+  title: 'Reações e silêncio'
+  scope: 'Aplicar a'
+  current: 'Personagem selecionado'
+  all: 'Todos os personagens'
+  level: 'Subida de nível'
+  death: 'Morte e ressurreição'
+  equipment: 'Novo equipamento'
+  promotion: 'Marcos de afinidade'
+  inherit: 'Usar padrão'
+  voice: 'Voz e balão'
+  caption: 'Só balão'
+  silent: 'Registrar em silêncio'
+  paused: 'Conversa espontânea pausada'
+  active: 'Conversa espontânea disponível'
+  half-hour: 'Silêncio por 30 minutos'
+  this-login: 'Silêncio nesta sessão'
+  resume: 'Retomar conversa'
+journal:
+  milestone-line: '{name}, nosso vínculo chegou ao nível {level}. Que bom continuar esta jornada com você.'
+  allow-recall: 'Permitir que meu companheiro mencione isso nas conversas'
+  recall-save-error: 'Não foi possível salvar a configuração. Tente de novo.'
+  refresh: 'Atualizar diário'
+  loading: 'Lendo o diário…'
+  title: 'Diário do personagem'
+  description: 'Relembre os dias que passou com a sua companhia.'
+  day: 'Data do diário'
+  unknown-character: 'Personagem sem nome'
+  empty-characters: 'O diário está vazio. Conecte um personagem do jogo para começar a registrar suas aventuras em conjunto.'
+  empty-day: 'Nenhum registro neste dia.'
+  error: 'Não foi possível ler o diário. Tente novamente.'
+  more: 'Registros anteriores deste dia'
+  worn-gear: 'Equipamento usado nesta incursão'
+  companion: 'Companhia'
+  headings:
+    level: 'Subida de nível'
+    location: 'Primeira visita'
+    equipped-upgrade: 'Uma melhoria de equipamento'
+    outdoor-death: 'Morte no mundo aberto'
+    party: 'Primeira conclusão da masmorra'
+    raid: 'Visita a uma raide'
+    selected-chat: 'Uma conversa para guardar'
+    promotion: 'Um marco na relação'
 memory:
+  chat-journal:
+    action: 'Salvar no diário do personagem'
+    preview: 'Estes trechos serão salvos no diário do personagem selecionado.'
+    unavailable: 'Entre com um personagem, conecte o companheiro e abra esta opção novamente.'
+    failed: 'Não foi possível ler ou salvar o diário. Confira a conexão com o jogo e tente novamente.'
+    bound: 'Esta conversa já está no diário de outro personagem.'
+    saved: 'Conversa salva no diário do personagem.'
+    duplicate: 'Esta conversa já está no diário.'
+    close: 'Fechar'
   title: Memórias e relacionamento
   description: Gerencie as memórias do companheiro, as aventuras compartilhadas e o progresso do relacionamento.
   card: 'Companheiro: {name}'
@@ -541,16 +597,16 @@ memory:
     full: 'A memória de longo prazo está cheia. Escolha memórias para esquecer ou aumente o limite antes de salvar outra preferência ou coleção.'
     context-notice: 'Ah, {name}… Consigo ter tão pouquinho de você em mente de cada vez, mas farei o possível para lembrar de tudo sobre você. As memórias que não consegui trazer à mente desta vez continuam salvas neste computador.'
     capacity-notice: 'Dói deixá-las partir, {name}… Preciso esquecer algumas memórias suas para abrir espaço para nossas próximas histórias. Não apaguei nada. Você pode escolher o que esquecer ou aumentar a capacidade para que elas fiquem.'
+  affinity:
+    character: 'Personagem'
+    current: 'Personagem atual'
+    level: 'Nível de afinidade {level} de 6'
+    progress: 'Interações neste nível: {count} / {required}'
+    gate: 'O personagem também precisa alcançar o nível {level}. O contador volta a zero quando a afinidade sobe de nível.'
+    maximum: 'Nível máximo de afinidade atingido.'
+    empty: 'Entre com um personagem ou selecione um na lista.'
   relationship:
     title: Seu relacionamento
-    points: 'Pontos de vínculo: {points}'
-    progress: '{points} de {maximum} pontos de vínculo'
-    rules: 'Subidas de nível observadas dão {level} pontos. A primeira visita compartilhada a um mapa dá {location}. Máximo diário: {maximum}. Ficar desconectado não reduz os pontos.'
-    stages:
-      '0': Conhecidos
-      '1': Familiaridade
-      '2': Confiança
-      '3': Sintonia
   diary:
     title: Diário de aventura de hoje
     description: Subidas de nível e visitas presenciadas hoje, organizadas localmente sem outra solicitação ao modelo.
@@ -571,7 +627,7 @@ memory:
     forget: Esquecer
     confirm-forget: Confirmar esquecimento
   forget:
-    description: Esquecer exclui esta memória. Os pontos de vínculo obtidos permanecem.
+    description: Esquecer apaga esta memória. O personagem mantém o progresso de afinidade.
   edit:
     label: Texto da sua memória
     immutable: A edição altera apenas seu texto. As evidências registradas do jogo permanecem.

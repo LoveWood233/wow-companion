@@ -74,6 +74,7 @@ onMounted(async () => {
     <div :style="stageFrameStyle" :class="['absolute left-0 top-0 z-2', 'overflow-hidden', 'rounded-2xl']">
       <!-- The main character window owns voice. This fullscreen view only renders the selected pet. -->
       <DshPetStage
+        v-if="pack"
         :pack="pack"
         :scale="scale"
         :class="['h-full w-full']"

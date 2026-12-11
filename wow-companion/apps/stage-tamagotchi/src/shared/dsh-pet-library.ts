@@ -13,7 +13,6 @@ export const dshPetLibraryStateSchema = strictObject({
 export type DshPetLibraryState = InferOutput<typeof dshPetLibraryStateSchema>
 
 export const dshPetConfigureSchema = strictObject({
-  selectedId: string(),
   scale: pipe(number(), minValue(0.5), maxValue(2)),
 })
 export type DshPetConfigure = InferOutput<typeof dshPetConfigureSchema>

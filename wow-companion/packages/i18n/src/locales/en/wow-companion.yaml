@@ -876,7 +876,63 @@ item-storage:
     profession-product: 'Possible profession products'
     other: 'Other'
     unknown: 'Unclassified'
+event-preferences:
+  short-level_up: '{player} reached level {level}.'
+  short-death: 'I’m here, {player}.'
+  short-revive: 'Welcome back, {player}.'
+  equip: '{name}. {reason} You can confirm the change in game.'
+  title: 'Event responses and quiet time'
+  scope: 'Apply to'
+  current: 'Selected character'
+  all: 'All characters'
+  level: 'Character level gains'
+  death: 'Death and revival'
+  equipment: 'New equipment'
+  promotion: 'Affinity milestones'
+  inherit: 'Use default'
+  voice: 'Speech and bubble'
+  caption: 'Bubble only'
+  silent: 'Record quietly'
+  paused: 'Proactive chatter paused'
+  active: 'Proactive chatter available'
+  half-hour: 'Quiet for 30 minutes'
+  this-login: 'Quiet for this login'
+  resume: 'Resume chatter'
+journal:
+  milestone-line: '{name}, our bond reached level {level}. I’m glad we get to walk a little further together.'
+  allow-recall: 'Let my companion bring this up in small talk'
+  recall-save-error: 'Couldn’t save this setting. Please try again.'
+  refresh: 'Refresh journal'
+  loading: 'Reading the journal…'
+  title: 'Character journal'
+  description: 'Revisit the days you spent with your companion.'
+  day: 'Journal date'
+  unknown-character: 'Unnamed character'
+  empty-characters: 'Your journal is empty. Connect a game character to start recording your adventures together.'
+  empty-day: 'No entries for this day.'
+  error: 'Couldn’t read the journal. Please try again.'
+  more: 'Earlier entries from this day'
+  worn-gear: 'Gear equipped on this run'
+  companion: 'Companion'
+  headings:
+    level: 'Level up'
+    location: 'First visit'
+    equipped-upgrade: 'A gear upgrade'
+    outdoor-death: 'Death in the open world'
+    party: 'First dungeon clear'
+    raid: 'Raid visit'
+    selected-chat: 'A conversation to keep'
+    promotion: 'Relationship milestone'
 memory:
+  chat-journal:
+    action: 'Save to character journal'
+    preview: 'These excerpts will be saved to the selected character’s journal.'
+    unavailable: 'Log in to a character and connect the companion, then open this action again.'
+    failed: 'Could not save or load the journal. Check the game connection and try again.'
+    bound: 'This exchange already belongs to another character’s journal.'
+    saved: 'Saved to the character journal.'
+    duplicate: 'This exchange is already in the journal.'
+    close: 'Close'
   title: Memories and relationship
   description: Manage your companion's memories, shared adventures, and relationship progress.
   card: 'Companion: {name}'
@@ -903,16 +959,16 @@ memory:
     full: 'Long-term memory is full. Forget selected memories or raise the limit before saving another preference or collection.'
     context-notice: 'Oh, {name}… I can hold so little of you in my thoughts at once, but I will do my best to remember everything about you. The memories I could not bring to mind this time are still saved locally.'
     capacity-notice: 'It hurts to let go, {name}… I need to forget some memories of you to make room for our next stories together. I have not deleted anything. You can choose what to forget, or give me more room so these memories can stay.'
+  affinity:
+    character: 'Character'
+    current: 'Current character'
+    level: 'Affinity level {level} of 6'
+    progress: 'Interactions this level: {count} / {required}'
+    gate: 'Also requires character level {level}. The interaction count resets when affinity increases.'
+    maximum: 'Highest affinity level reached.'
+    empty: 'Log in to a character or select one from the list.'
   relationship:
     title: Your relationship
-    points: 'Bond points: {points}'
-    progress: '{points} of {maximum} bond points'
-    rules: 'Observed upgrades add {level} points. First shared map visits add {location}. Daily maximum: {maximum}. Time offline does not reduce points.'
-    stages:
-      '0': Acquainted
-      '1': Familiar
-      '2': Trusted
-      '3': In sync
   diary:
     title: Today's adventure diary
     description: Today's witnessed upgrades and map visits, organized locally without another model request.
@@ -933,7 +989,7 @@ memory:
     forget: Forget
     confirm-forget: Confirm forgetting
   forget:
-    description: Forgetting deletes this memory. It does not reverse earned bond points.
+    description: Forgetting deletes this memory. The character keeps its affinity progress.
   edit:
     label: Your memory text
     immutable: Editing changes your text only. Recorded game evidence stays unchanged.

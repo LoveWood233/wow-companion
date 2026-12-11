@@ -17,6 +17,14 @@ beforeEach(async () => {
   await storage.clear()
 })
 
+it('round trips local journal sources alongside proactive messages from older releases', async () => {
+  const source = { reference: `${'a'.repeat(64)}.${'b'.repeat(64)}`, day: '2026-12-11' }
+  const message = { id: 'new', role: 'assistant' as const, content: 'Remember?', slices: [], tool_results: [], proactive: { turnId: 'new', source: 'wow-companion-chatter', journalSource: source } }
+  const legacy = { ...message, id: 'old', proactive: { turnId: 'old', source: 'wow-companion-chatter' } }
+  await chatSessionsRepo.saveSession('journal', { meta: { sessionId: 'journal', userId: 'p', characterId: 'companion', createdAt: 1, updatedAt: 2 }, messages: [legacy, message] })
+  expect((await chatSessionsRepo.getSession('journal'))?.messages).toEqual([legacy, message])
+})
+
 describe('chatSessionsRepo.tombstones', () => {
   /**
    * @example

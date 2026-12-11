@@ -20,7 +20,7 @@ from retail_query import RetailDatabase
 from state import CompanionState, validate_config
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "2.26.0"
+VERSION = "2.27.0"
 
 
 def allowed_origin(origin: str | None) -> bool:

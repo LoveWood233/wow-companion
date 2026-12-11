@@ -199,6 +199,44 @@ NS.Telemetry.Render = function(frame) Wire = frame; render(frame) end''')
                 saved = json.loads(g[(name + "DB").encode()][b"snapshotJSON"])
                 self.assertEqual((saved["level"], saved["copper"]), (32, 103500))
 
+                # Presence becomes observable after the login profile. It must
+                # reach the bridge through the same pixels without another profile.
+                lua.execute(b'''
+PresenceAFK, PresenceFire = false, false
+function UnitIsAFK(unit) assert(unit == "player"); return PresenceAFK end
+C_UnitAuras = {GetAuraDataByIndex = function(unit, index, filter)
+  assert(unit == "player" and filter == "HELPFUL")
+  if index == 1 and PresenceFire then return {spellId = 7353} end
+end}
+''')
+                g.Fire(b"PLAYER_FLAGS_CHANGED", b"player")
+                step(1)
+                self.assertIs(engine.view()["snapshot"]["afk"], False)
+                self.assertIs(engine.view()["snapshot"]["campfire"], False)
+                g.PresenceAFK = True
+                g.Fire(b"PLAYER_FLAGS_CHANGED", b"player")
+                step(1)
+                self.assertIs(engine.view()["snapshot"]["afk"], True)
+                g.PresenceFire = True
+                g.Fire(b"UNIT_AURA", b"player")
+                step(1)
+                self.assertIs(engine.view()["snapshot"]["campfire"], True)
+                self.assertEqual(engine.view()["snapshot"]["class"], "MAGE")
+                g.PresenceAFK, g.PresenceFire = False, False
+                g.Fire(b"PLAYER_FLAGS_CHANGED", b"player")
+                g.Fire(b"UNIT_AURA", b"player")
+                step(1)
+                self.assertIs(engine.view()["snapshot"]["afk"], False)
+                self.assertIs(engine.view()["snapshot"]["campfire"], False)
+                # Missing APIs are unavailable, never evidence that a prior
+                # positive observation is still current.
+                lua.execute(b"UnitIsAFK = nil; C_UnitAuras = nil")
+                g.Fire(b"PLAYER_FLAGS_CHANGED", b"player")
+                g.Fire(b"UNIT_AURA", b"player")
+                step(1)
+                self.assertNotIn("afk", engine.view()["snapshot"])
+                self.assertNotIn("campfire", engine.view()["snapshot"])
+
                 g.Fire(b"PLAYER_LEAVING_WORLD")
                 observe()
                 g.Model[b"map"], g.Model[b"zone"] = 37, b"Elwynn Forest"

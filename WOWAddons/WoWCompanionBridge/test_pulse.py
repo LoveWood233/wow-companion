@@ -68,6 +68,86 @@ class PulseTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(FrameError):
                 encode_frame(value)
 
+    def test_activity_observations_round_trip_only_boolean_values_in_both_protocols(self):
+        for protocol in ("WCP1", "WCF1"):
+            for afk, campfire in ((True, True), (False, False), (True, False), (False, True)):
+                with self.subTest(protocol=protocol, afk=afk, campfire=campfire):
+                    compact = pulse(a=afk, f=campfire)
+                    frame = encode_frame(compact, protocol)
+                    self.assertEqual(len(frame), 512)
+                    self.assertEqual(decode_frame(frame, protocol), compact)
+                    profile = snapshot(afk=afk, campfire=campfire)
+                    self.assertEqual(decode_frame(encode_frame(profile, protocol), protocol), profile)
+            for invalid in (None, 0, 1, "true", [], {}):
+                for value in (pulse(a=invalid), pulse(f=invalid), snapshot(afk=invalid), snapshot(campfire=invalid)):
+                    with self.subTest(protocol=protocol, value=value), self.assertRaises(FrameError):
+                        encode_frame(value, protocol)
+
+    def test_activity_uses_current_pulse_and_omissions_clear_previous_observations(self):
+        self.state.ingest(snapshot(afk=True, campfire=True))
+        current = self.state.view()["snapshot"]
+        self.assertTrue(current["afk"])
+        self.assertTrue(current["campfire"])
+        self.state.ingest(pulse(2, a=False, f=True))
+        current = self.state.view()["snapshot"]
+        self.assertIs(current["afk"], False)
+        self.assertIs(current["campfire"], True)
+        self.state.ingest(pulse(3, f=False))
+        current = self.state.view()["snapshot"]
+        self.assertNotIn("afk", current)
+        self.assertIs(current["campfire"], False)
+        self.state.ingest(pulse(4))
+        current = self.state.view()["snapshot"]
+        self.assertNotIn("afk", current)
+        self.assertNotIn("campfire", current)
+        self.assertEqual([event["type"] for event in self.state.view()["events"]], ["connected"])
+
+    def test_leaving_world_and_new_login_cannot_retain_previous_activity(self):
+        self.state.ingest(snapshot(afk=True, campfire=True))
+        self.state.ingest(pulse(2, a=True, f=True))
+        self.state.ingest(pulse(3, on=False, a=True, f=True))
+        for field in ("afk", "campfire"):
+            self.assertNotIn(field, self.state.snapshot)
+            self.assertNotIn(field, self.state.view()["snapshot"])
+        self.state.ingest(pulse(4))
+        self.assertNotIn("afk", self.state.view()["snapshot"])
+        self.state.ingest(snapshot(guid="Player-2", session="new-login"))
+        current = self.state.view()["snapshot"]
+        self.assertEqual(current["guid"], "Player-2")
+        self.assertNotIn("afk", current)
+        self.assertNotIn("campfire", current)
+        offline = decode_frame(encode_frame(snapshot(online=False, afk=True, campfire=True)))
+        self.assertNotIn("afk", offline)
+        self.assertNotIn("campfire", offline)
+
+    def test_stale_paused_demo_and_error_views_do_not_expose_live_activity(self):
+        self.state.ingest(snapshot(afk=True, campfire=True))
+        self.now = 6
+        self.assertEqual(self.state.view()["status"], "stale")
+        self.assertNotIn("afk", self.state.view()["snapshot"])
+        self.assertNotIn("campfire", self.state.view()["snapshot"])
+        self.state.ingest(pulse(2, a=True, f=True))
+        self.state.capture_error("Temporarily unreadable screen")
+        self.assertNotIn("afk", self.state.view()["snapshot"])
+        self.state.ingest(pulse(3, a=True, f=True))
+        self.assertTrue(self.state.view()["snapshot"]["afk"])
+        self.state.update_config({"paused": True})
+        self.assertNotIn("campfire", self.state.view()["snapshot"])
+        self.state.set_demo(True)
+        self.state.ingest(snapshot(afk=True, campfire=True))
+        self.assertNotIn("afk", self.state.view()["snapshot"])
+        self.assertNotIn("campfire", self.state.view()["snapshot"])
+
+    def test_rejected_old_or_foreign_activity_does_not_renew_the_current_observation(self):
+        self.state.ingest(snapshot())
+        self.state.ingest(pulse(3, a=True, f=True))
+        self.state.ingest(pulse(2, a=False, f=False))
+        self.assertTrue(self.state.view()["snapshot"]["afk"])
+        self.state.ingest(pulse(4, g="Player-OTHER", a=True, f=True))
+        self.assertTrue(self.state.view()["needsProfile"])
+        self.assertNotIn("afk", self.state.view()["snapshot"])
+        self.assertNotIn("campfire", self.state.view()["snapshot"])
+
     def test_area_gate_requires_a_living_player_below_the_minimum_in_an_outdoor_area(self):
         value = pulse(p=ARRIVAL, w=LEVEL_GATE)
         self.assertEqual(decode_frame(encode_frame(value, "WCF1"), "WCF1"), value)

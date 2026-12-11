@@ -1166,6 +1166,9 @@ class CompanionState:
                 weapon_skills = self._current_weapon_skills(status)
                 if weapon_skills is not None:
                     current_snapshot["weaponSkills"] = weapon_skills
+                if status != "live" or self.demo or self.error or self.reset_baseline or not current_snapshot["online"]:
+                    current_snapshot.pop("afk", None)
+                    current_snapshot.pop("campfire", None)
             # Keep event observations historical. An expired or paused current
             # view must not present the last recorded position as live.
             if current_snapshot is not None and status not in ("live", "demo"):
@@ -1259,8 +1262,15 @@ class CompanionState:
         self._low_frequency = self._low_frequency or value.get("lf", False)
         # Position belongs to an arrival observation. A heartbeat without an
         # arrival must not make an old coordinate look current.
-        return {**base, "px": None, "py": None, **value.get("p", {}), "seq": value["q"],
-                "tick": value["t"], "online": value["on"], "combat": value["c"], "dead": value["d"]}
+        snapshot = {**base, "px": None, "py": None, **value.get("p", {}), "seq": value["q"],
+                    "tick": value["t"], "online": value["on"], "combat": value["c"], "dead": value["d"]}
+        # Each pulse describes current activity. Missing fields cannot retain a
+        # previous aura or AFK observation, including profiles from older clients.
+        for wire_key, field in (("a", "afk"), ("f", "campfire")):
+            snapshot.pop(field, None)
+            if value["on"] and wire_key in value:
+                snapshot[field] = value[wire_key]
+        return snapshot
 
     def _record_zone(self, snapshot: dict) -> None:
         zone = known_zone(snapshot)
@@ -1441,6 +1451,9 @@ class CompanionState:
                 self.loadout_pending.clear()
                 return
             self.snapshot = copy.deepcopy(snapshot)
+            if self.demo or not self.snapshot["online"]:
+                self.snapshot.pop("afk", None)
+                self.snapshot.pop("campfire", None)
             self._verified_source = self._reported_source
             if identity_changed:
                 self._pulse_active = False

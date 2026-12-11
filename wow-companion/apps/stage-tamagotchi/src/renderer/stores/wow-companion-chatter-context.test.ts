@@ -5,7 +5,7 @@ import type { ChatterTopicInput } from './wow-companion-chatter-context'
 import { describe, expect, it } from 'vitest'
 
 import { loadoutStateFixture } from '../../shared/wow-companion-loadout.test-helper'
-import { buildCompanionMemoryContext, companionMemoryContextReport, projectCompanionMemories, selectChatterTopic } from './wow-companion-chatter-context'
+import { buildCompanionMemoryContext, chatterPreferences, companionMemoryContextReport, journalReplyCountsLosses, projectCompanionMemories, selectChatterTopic } from './wow-companion-chatter-context'
 
 const now = Date.parse('2026-11-02T10:00:00Z')
 const snapshot = { ...loadoutStateFixture().bridge!.snapshot!, loginId: 'game-login' }
@@ -70,6 +70,55 @@ function equipment(): CompanionMemoryEntry {
 }
 
 describe('scoped companion chatter topics', () => {
+  it('keeps the current zone’s explicit preference when outside the initial two rows', () => {
+    const memories = ['A general preference', 'Another general preference', `I prefer quiet in ${snapshot.zone}.`].map((text, index) => memory({ id: String(index), kind: 'preference', text, updatedAt: now - index }))
+    expect(chatterPreferences(input(memories))).toEqual([memories[2].text, memories[0].text])
+  })
+
+  it('celebrates a fulfilled agreement once and only for that character at the destination', () => {
+    const state: CompanionMemoryState = {
+      entries: [],
+      personaId: 'persona-1',
+      storageError: null,
+      relationship: { character, level: 1, interactions: 0, characterLevel: 22, updatedAt: now },
+      completedAgreements: [{ id: 'promise', title: 'See the view again', target: snapshot.zone, mapId: snapshot.map, at: now }],
+    }
+    const args = { ...input(), memories: state }
+    const item = selectChatterTopic(args)
+    expect(item?.kind).toBe('agreement')
+    expect(item?.evidence.fulfilledAgreement).toEqual({ title: 'See the view again', destination: snapshot.zone })
+    expect(selectChatterTopic({ ...args, mentionedKeys: [item!.key] })).toBeUndefined()
+    expect(selectChatterTopic({ ...args, game: 'forever' })).toBeUndefined()
+    expect(selectChatterTopic({ ...args, snapshot: { ...snapshot, map: snapshot.map + 1 } })).toBeUndefined()
+    expect(selectChatterTopic({ ...args, now: now + 86_400_000 })).toBeUndefined()
+  })
+  it.each([
+    '上次你在这里死了四次。',
+    '我們在這裡陣亡了兩回。',
+    'We wiped 3 times.',
+    'We died twice.',
+    'Caíste cuatro veces.',
+    'Nous sommes tombés quatre fois.',
+    'Siamo caduti quattro volte.',
+    'Caímos quatro vezes.',
+    '前に三回倒れたね。',
+    '여기서 두 번 쓰러졌어.',
+    'Мы падали четыре раза.',
+    'เราล้มไปสามครั้ง',
+    'Mình đã ngã bốn lần.',
+  ])('withholds a generated journal loss tally: %s', (text) => {
+    expect(journalReplyCountsLosses({ kind: 'outdoor-death', zone: 'Ashenvale' }, text)).toBe(true)
+    expect(journalReplyCountsLosses({ kind: 'instance-run', zone: 'Keep', instanceType: 'party', hadDeaths: true, completed: true }, text)).toBe(true)
+  })
+
+  it.each(['我们一步一步走，我陪你。', 'Sometimes this path feels heavy. I’m here.', 'Cette fois, je reste avec toi.'])('allows a gentle journal recollection: %s', (text) => {
+    expect(journalReplyCountsLosses({ kind: 'outdoor-death', zone: 'Ashenvale' }, text)).toBe(false)
+  })
+
+  it('keeps numeric facts in non-loss topics available', () => {
+    expect(journalReplyCountsLosses({ kind: 'level', level: 30 }, 'You reached level 30.')).toBe(false)
+  })
+
   it('prioritizes current login goals over equipment, live level changes and user experiences', () => {
     const goal = memory({ id: 'goal', kind: 'session-goal', text: 'Explore a dungeon.' })
     const level = memory({ id: 'level', source: 'game-live', fact: { kind: 'level', fromLevel: 20, level: 21, durationMs: 60_000 } })
@@ -133,14 +182,12 @@ describe('scoped companion chatter topics', () => {
     expect(selectChatterTopic(input([], { firstInteraction: true, snapshot: { ...snapshot, loginId: undefined } }))).toBeUndefined()
   })
 
-  it('requires an older same-map memory and evidence of returning there', () => {
+  it('does not let old map memories bypass journal recall eligibility on a revisit', () => {
     const old = memory({ source: 'game-live', fact: { kind: 'location', map: snapshot.map, zone: snapshot.zone, instanceType: 'none' }, occurredAt: now - 600_000 })
     expect(selectChatterTopic(input([old]))).toBeUndefined()
     const elsewhere = memory({ id: 'other-place', source: 'game-live', fact: { kind: 'location', map: snapshot.map + 1, zone: 'Other place', instanceType: 'none' }, occurredAt: now - 300_000 })
-    const topic = selectChatterTopic(input([old, elsewhere]))
-    expect(topic?.kind).toBe('location-memory')
-    expect(topic?.evidence.memories[0]?.occurredAt).toBe(now - 600_000)
-    expect(selectChatterTopic(input([{ ...old, gameSessionId: 'previous-login' }]))?.kind).toBe('location-memory')
+    expect(selectChatterTopic(input([old, elsewhere]))).toBeUndefined()
+    expect(selectChatterTopic(input([{ ...old, gameSessionId: 'previous-login' }]))).toBeUndefined()
   })
 
   it('does not immediately retell a just-recorded arrival', () => {
@@ -150,16 +197,15 @@ describe('scoped companion chatter topics', () => {
 
   it.each(['game-baseline', 'game-gap'] as const)('labels %s evidence as recorded history rather than a shared adventure', (source) => {
     const remembered = memory({ source, gameSessionId: 'previous-login', fact: { kind: 'location', map: snapshot.map, zone: snapshot.zone, instanceType: 'none' }, occurredAt: now - 600_000 })
-    const topic = selectChatterTopic(input([remembered]))
-    expect(topic?.evidence.memories[0]?.sharedExperience).toBe(false)
-    expect(topic?.evidence.memories[0]?.source).toBe(source)
+    expect(selectChatterTopic(input([remembered]))).toBeUndefined()
+    expect(projectCompanionMemories(input([remembered]))[0]?.sharedExperience).toBe(false)
   })
 
   it('does not congratulate baseline or gap level observations as a new live level', () => {
     const baseline = memory({ source: 'game-baseline', fact: { kind: 'level', fromLevel: 20, level: 21, durationMs: 60_000 } })
     expect(selectChatterTopic(input([baseline]))).toBeUndefined()
     expect(selectChatterTopic(input([{ ...baseline, source: 'game-gap' }]))).toBeUndefined()
-    expect(selectChatterTopic(input([{ ...baseline, source: 'game-live' }]))?.kind).toBe('level')
+    expect(selectChatterTopic(input([{ ...baseline, source: 'game-live' }]))).toBeUndefined()
   })
 
   it('does not congratulate a live level contradicted by the current character snapshot', () => {
@@ -167,7 +213,7 @@ describe('scoped companion chatter topics', () => {
     expect(selectChatterTopic(input([level]))).toBeUndefined()
   })
 
-  it('skips equipment owned by another character or beyond the current usable level', () => {
+  it('keeps saved gear accessible to chat without a second proactive path around the journal', () => {
     const favorite = equipment()
     if (favorite.fact?.kind !== 'equipment')
       throw new Error('Expected equipment memory')
@@ -176,7 +222,21 @@ describe('scoped companion chatter topics', () => {
     expect(selectChatterTopic(input([foreign]))).toBeUndefined()
     const future = { ...favorite, fact: { kind: 'equipment' as const, record: { ...record, requiredLevel: snapshot.level + 1 } } }
     expect(selectChatterTopic(input([future]))).toBeUndefined()
-    expect(selectChatterTopic(input([favorite]))?.kind).toBe('equipment')
+    expect(selectChatterTopic(input([favorite]))).toBeUndefined()
+    expect(projectCompanionMemories(input([favorite]))[0]?.fact).toMatchObject({ kind: 'equipment', name: 'Favorite Helm' })
+  })
+
+  it('selects one journal fact ahead of other experiences but after the player’s current goal', () => {
+    const journal = { id: 'entry', token: 'revision', stage: 3, fact: { kind: 'outdoor-death', zone: snapshot.zone } } as const
+    const request = input([memory(), equipment()], { journal })
+    expect(selectChatterTopic(request)).toMatchObject({ kind: 'journal', evidence: { memories: [], journalFact: journal.fact } })
+    expect(selectChatterTopic({ ...request, memories: [memory({ kind: 'session-goal' })] })?.kind).toBe('goal')
+  })
+
+  it('supplements an idle topic with only scoped player preferences', () => {
+    const preference = memory({ kind: 'preference', text: 'Keep it short.' })
+    const rows = [preference, { ...preference, suppressed: true, text: 'hidden' }, { ...preference, personaId: 'other', text: 'other persona' }, memory(), equipment()]
+    expect(chatterPreferences(input(rows))).toEqual(['Keep it short.'])
   })
 })
 
@@ -185,7 +245,8 @@ describe('bounded memory evidence for conversation', () => {
     const entries = Array.from({ length: 12 }, (_, index) => memory({ id: `memory-${index}` }))
     const state: CompanionMemoryState = {
       entries: [equipment(), ...entries],
-      relationship: { personaId: 'persona-1', points: 999, stage: 3, visitedLocations: [], updatedAt: now },
+      personaId: 'persona-1',
+      relationship: { character, level: 3, interactions: 999, characterLevel: snapshot.level, updatedAt: now },
       storageError: null,
     }
     const context = buildCompanionMemoryContext(input(state.entries, { memories: state }))!

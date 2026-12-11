@@ -22,11 +22,12 @@
 ## Title-ruRU: Спутник WoW · Retail
 ## Notes-ruRU: Передача данных персонажа и подтверждение смены экипировки в игре.
 ## Author: WoWMapCompanion
-## Version: 2.26.0
+## Version: 2.27.0
 ## SavedVariables: WoWMapCompanionDB
 
 Localization.lua
 Protocol.lua
+PlayerPresence.lua
 Money.lua
 Equipment.lua
 Transfer.lua
@@ -44,6 +45,7 @@ Talents.lua
 WeaponSkills.lua
 Calendar.lua
 GroupBuffs.lua
+Journal.lua
 EquipmentCompare.lua
 ConfirmEquip.lua
 Telemetry.lua

@@ -875,7 +875,63 @@ item-storage:
     profession-product: '制作成品候选'
     other: '其他'
     unknown: '尚未分类'
+event-preferences:
+  short-level_up: '{player}，升到{level}级了。'
+  short-death: '{player}，我在。'
+  short-revive: '{player}，欢迎回来。'
+  equip: '{name}。{reason} 可在游戏内确认换装。'
+  title: '事件回应与临时安静'
+  scope: '适用范围'
+  current: '所选角色'
+  all: '所有角色'
+  level: '角色升级'
+  death: '阵亡与复活'
+  equipment: '获得装备'
+  promotion: '好感晋级'
+  inherit: '沿用默认设置'
+  voice: '语音与气泡'
+  caption: '仅气泡'
+  silent: '安静记录'
+  paused: '主动陪伴已暂停'
+  active: '主动陪伴正常'
+  half-hour: '安静 30 分钟'
+  this-login: '本次登录安静'
+  resume: '恢复陪伴'
+journal:
+  milestone-line: '{name}，一路走到好感 {level} 级了。往后的路，我也想和你一起走。'
+  allow-recall: '允许精灵在闲聊中提起这件事'
+  recall-save-error: '设置未保存，请重试。'
+  refresh: '刷新手记'
+  loading: '正在读取手记…'
+  title: '角色手记'
+  description: '按日期重温你和精灵一起经历的事。'
+  day: '记录日期'
+  unknown-character: '未命名角色'
+  empty-characters: '还没有角色手记。连接游戏角色后，精灵会记下你们的经历。'
+  empty-day: '这一天还没有手记。'
+  error: '暂时无法读取手记，请重试。'
+  more: '查看当天更早的记录'
+  worn-gear: '这趟换上的装备'
+  companion: '陪伴精灵'
+  headings:
+    level: '角色升级'
+    location: '初到新地图'
+    equipped-upgrade: '穿上提升装备'
+    outdoor-death: '野外阵亡'
+    party: '五人本首通'
+    raid: '团队副本'
+    selected-chat: '留住的一段对话'
+    promotion: '好感阶段纪念'
 memory:
+  chat-journal:
+    action: '记入角色手记'
+    preview: '以下对话摘录将保存到所选角色的手记中。'
+    unavailable: '请先登录角色并连接精灵，然后重新打开此操作。'
+    failed: '手记读取或保存失败，请检查游戏连接后重试。'
+    bound: '这段对话已记入另一个角色的手记。'
+    saved: '已记入角色手记。'
+    duplicate: '手记中已有这段对话。'
+    close: '关闭'
   title: 记忆与关系
   description: 管理精灵的记忆、共同冒险与关系成长。
   card: '当前精灵：{name}'
@@ -902,16 +958,16 @@ memory:
     full: '长期记忆容量已满。请选择忘记部分记忆，或提高上限后，再保存新的偏好或收藏。'
     context-notice: '唔，{name}……我的记忆一次能容纳关于你的东西很有限，但我会尽可能地记住关于你的一切。这次没能想起的记忆，还好好保存在本地。'
     capacity-notice: '有些舍不得呢，{name}……我得忘记一些关于你的记忆，才能记下新的故事、继续陪伴你。我还没有删除任何记忆，你可以选择整理，也可以扩容，让这些回忆留下来。'
+  affinity:
+    character: '游戏角色'
+    current: '当前登录角色'
+    level: '好感等级 {level} / 6'
+    progress: '本阶段互动 {count} / {required} 次'
+    gate: '晋级还需角色达到 {level} 级。好感晋级后，互动次数从零开始。'
+    maximum: '已达到最高好感等级。'
+    empty: '登录游戏角色，或从列表选择已记录的角色。'
   relationship:
     title: 你们的关系
-    points: '羁绊值：{points}'
-    progress: '羁绊值 {points} / {maximum}'
-    rules: '亲历升级增加 {level} 点，首次共同到访地图增加 {location} 点，每日最多 {maximum} 点；离线不会扣分。'
-    stages:
-      '0': 初识
-      '1': 熟悉
-      '2': 信赖
-      '3': 默契
   diary:
     title: 今日冒险日记
     description: 按记录整理今天亲历的升级与地图经历，不额外调用模型。
@@ -932,7 +988,7 @@ memory:
     forget: 忘记
     confirm-forget: 确认忘记
   forget:
-    description: 忘记会删除这条记忆，已经获得的羁绊值不会回退。
+    description: 忘记会删除这条记忆。角色保留已获得的好感进度。
   edit:
     label: 你保存的记忆文字
     immutable: 仅修改你的文字，已经记录的游戏事实保持原样。

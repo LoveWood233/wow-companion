@@ -3,6 +3,7 @@ import type { InferOutput } from 'valibot'
 import { array, boolean, check, integer, literal, maxLength, maxValue, minLength, minValue, number, object, optional, pipe, regex, string } from 'valibot'
 
 import { calendarBatchSchema } from './wow-companion-calendar'
+import { journalBatchSchema } from './wow-companion-journal'
 
 const count = pipe(number(), integer(), minValue(0), maxValue(Number.MAX_SAFE_INTEGER))
 const id = pipe(count, minValue(1), maxValue(2147483647))
@@ -32,6 +33,7 @@ const professionSchema = pipe(object({
 
 /** Bounds each section before Electron accepts the bridge poll or opens a saved character archive. */
 export const characterArchiveSchema = object({
+  journal: optional(pipe(object({ ...header, section: literal('journal'), data: journalBatchSchema }), check(record => record.data.entries.every(entry => entry.updatedAt <= record.observedAt)))),
   progress: optional(object({
     ...header,
     section: literal('progress'),

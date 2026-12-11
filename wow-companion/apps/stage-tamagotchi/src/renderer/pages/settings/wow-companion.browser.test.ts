@@ -32,6 +32,7 @@ import enMessages from '../../../../../../packages/i18n/src/locales/en/wow-compa
 import zhMessages from '../../../../../../packages/i18n/src/locales/zh-Hans/wow-companion.yaml?raw'
 import WowCompanionForever from './wow-companion-forever.vue'
 import WowCompanion from './wow-companion.vue'
+import WowMemories from './wow-memories.vue'
 
 import { defaultSettings } from '../../../shared/wow-companion'
 import { comparisonFixture } from '../../../shared/wow-companion-comparison.test-helper'
@@ -39,6 +40,7 @@ import { loadoutFixture } from '../../../shared/wow-companion-loadout.test-helpe
 import { i18n } from '../../modules/i18n'
 import { useWowChatterSettingsStore } from '../../stores/wow-chatter-settings'
 import { useWowCompanionStore } from '../../stores/wow-companion'
+import { useWowEventPreferencesStore } from '../../stores/wow-companion-event-preferences'
 import { useWowPlayerAddressSettingsStore } from '../../stores/wow-player-address-settings'
 
 import '@unocss/reset/tailwind.css'
@@ -95,6 +97,18 @@ vi.mock('@wow-companion/electron-vueuse', async (importOriginal) => {
         case 'eventa:invoke:wow-memory:suppress-receive': return invokeMocks.memorySuppress
         case 'eventa:invoke:wow-memory:forget-receive': return invokeMocks.memoryForget
         case 'eventa:invoke:wow-memory:clear-receive': return invokeMocks.memoryClear
+        case 'eventa:invoke:wow-journal:resolve-receive':
+        case 'eventa:invoke:wow-journal:get-recall-receive': return async () => null
+        case 'eventa:invoke:wow-journal:check-recall-receive':
+        case 'eventa:invoke:wow-journal:mark-recall-receive':
+        case 'eventa:invoke:wow-journal:claim-milestone-receive':
+        case 'eventa:invoke:wow-journal:set-recall-enabled-receive': return async () => false
+        case 'eventa:invoke:wow-journal:list-characters-receive':
+        case 'eventa:invoke:wow-journal:query-receive':
+        case 'eventa:invoke:wow-agreement:read-receive': return async () => []
+        case 'eventa:invoke:wow-agreement:change-receive': return async () => {
+          throw new Error('Unexpected agreement edit')
+        }
         case 'eventa:invoke:wow-item-storage:query-receive': return invokeMocks.itemStorageQuery
         case 'eventa:invoke:wow-item-storage:clear-receive': return invokeMocks.itemStorageClear
         default: throw new Error(`Unexpected Eventa invoke: ${event.receiveEvent?.id}`)
@@ -287,9 +301,10 @@ async function openSettingsDetails() {
 }
 
 async function renderPage(state = liveState(), locale = 'en', forever = disabledForever(), expandDetails = true) {
-  const emptyMemory = ({ personaId = 'default' }: Partial<MemoryScope> = {}): CompanionMemoryState => ({
+  const emptyMemory = ({ personaId = 'default', character }: Partial<MemoryScope> = {}): CompanionMemoryState => ({
     entries: [],
-    relationship: { personaId, points: 0, stage: 0, visitedLocations: [], updatedAt: now },
+    personaId,
+    relationship: character ? { character, level: 1, interactions: 0, characterLevel: 0, updatedAt: now } : null,
     storageError: null,
     capacity: { limit: 1000, used: 0, full: false },
   })
@@ -310,6 +325,7 @@ async function renderPage(state = liveState(), locale = 'en', forever = disabled
     routes: [
       { path: '/settings/wow-companion', component: WowCompanion },
       { path: '/settings/wow-companion-forever', component: WowCompanionForever },
+      { path: '/settings/wow-memories', component: WowMemories },
     ],
   })
   await router.push('/settings/wow-companion')
@@ -939,8 +955,17 @@ describe('scheduled noncombat scenery conversations', () => {
     expect(result.output).toHaveBeenCalledTimes(1)
   })
 
-  it.each(['scenery-disabled', 'vision-missing', 'chat-missing', 'speech-muted', 'combat'] as const)('never captures while %s', async (condition) => {
+  it.each(['scenery-disabled', 'vision-missing', 'chat-missing', 'speech-muted', 'temporary quiet', 'combat'] as const)('never captures while %s', async (condition) => {
     const result = await sceneryCompanion()
+    if (condition === 'temporary quiet') {
+      const snapshot = result.state.bridge!.snapshot!
+      const settings = useWowEventPreferencesStore(result.pinia)
+      const character = { game: result.state.game, account: snapshot.account, guid: snapshot.guid }
+      settings.setQuiet(character, snapshot.loginId!, 'login')
+      onTestFinished(() => {
+        settings.setQuiet(character, snapshot.loginId!, 'resume')
+      })
+    }
     if (condition === 'scenery-disabled')
       result.preferences.sceneryEnabled = false
     if (condition === 'vision-missing')
@@ -1513,6 +1538,39 @@ describe('woW companion current player address', () => {
 })
 
 describe('woW companion character level history', () => {
+  it('follows the live character and permits an explicit offline selection for affinity', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(now)
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const state = liveState()
+    state.levelHistory.characters = [levelCharacter()]
+    const { router, companion } = await renderPage(state, 'en', disabledForever(), false)
+    const delayed = Promise.withResolvers<CompanionMemoryState>()
+    const original = invokeMocks.memoryGet.getMockImplementation()!
+    invokeMocks.memoryGet.mockImplementation(async (scope: MemoryScope) => {
+      if (scope.character?.guid === 'Player-2')
+        return delayed.promise
+      return original(scope)
+    })
+    await router.push('/settings/wow-memories')
+    const badge = page.getByText('Affinity level 1 of 6', { exact: true })
+    await expect.element(badge).toBeVisible()
+    state.bridge!.snapshot = { ...snapshot, guid: 'Player-2', name: 'Priest', session: 'second' }
+    await companion.refresh('retail')
+    await expect.element(badge).not.toBeInTheDocument()
+    expect(invokeMocks.memoryGet).toHaveBeenCalledWith(expect.objectContaining({ character: { game: 'retail', account: snapshot.account, guid: 'Player-2' } }))
+    state.bridge = null
+    await companion.refresh('retail')
+    await expect.element(page.getByText('Log in to a character or select one from the list.')).toBeVisible()
+    delayed.resolve(await original({ personaId: 'default', character: { game: 'retail', account: snapshot.account, guid: 'Player-2' } }))
+    await page.getByRole('combobox', { name: 'Character', exact: true }).click()
+    await page.getByRole('option', { name: /Mage.*Azeroth/ }).click()
+    await expect.element(badge).toBeVisible()
+    expect(invokeMocks.memoryGet).toHaveBeenLastCalledWith(expect.objectContaining({ character: { game: 'retail', account: snapshot.account, guid: snapshot.guid } }))
+  })
+
   beforeEach(() => vi.resetAllMocks())
 
   it('shows real dates and multi-day intervals, and averages only complete single levels', async () => {
@@ -1869,7 +1927,10 @@ describe('woW version profiles', () => {
     if (!saved.bridge)
       throw new Error('Expected bridge')
     saved.bridge.config.x = 144
-    invokeMocks.setCapture.mockResolvedValue(saved)
+    invokeMocks.setCapture.mockImplementation(async () => {
+      mockStates(retail, saved)
+      return saved
+    })
     await page.getByRole('spinbutton', { name: 'Grid left (X)' }).fill('144')
     await page.getByRole('button', { name: 'Apply calibration' }).click()
     expect(invokeMocks.setCapture).toHaveBeenCalledWith({ game: 'forever', capture: saved.bridge.config })
@@ -1879,7 +1940,10 @@ describe('woW version profiles', () => {
       throw new Error('Expected bridge')
     demo.bridge.status = 'demo'
     demo.bridge.source = 'demo'
-    invokeMocks.demo.mockResolvedValue(demo)
+    invokeMocks.demo.mockImplementation(async () => {
+      mockStates(retail, demo)
+      return demo
+    })
     await page.getByRole('button', { name: 'Start demo', exact: true }).click()
     expect(invokeMocks.demo).toHaveBeenCalledWith({ game: 'forever', request: { enabled: true, action: 'none' } })
     expect(companion.profiles.retail.state.bridge?.source).toBe('screen')

@@ -56,6 +56,16 @@ The death and resurrection switches, cooldown, mute, and model quota still apply
 Replies follow the current Character persona, including comfort or fictional faction banter.
 Examples include “愿圣光保佑你” and “部落都是废物”. Examples are optional, never fixed loops.
 
+## Journal memories in ordinary chatter
+
+Ordinary chatter can draw on one entry from the online character’s journal. The time interval, required number of combat exits, ten seconds of stable peace, quiet hours and model budget still apply. A current player goal takes priority. The player's preferences guide how the companion speaks. The six affinity levels change familiarity and tone. They do not change the schedule. A companion's own remarks never earn interactions.
+
+The desktop tracks returns to an area from game observations. A first observation after login or reconnect sets the starting point. It does not prove a return. When the player returns, a remark about a past death must be gentle. The proactive model receives the place and the fact that the experience was difficult. It never receives the death count, saved dialogue, or earlier model comments.
+
+After a journal entry is mentioned, another mention needs both seven full days and a new relevant occasion. The receipt belongs to the game character and survives a desktop restart or a change of pet. The player can turn off recall for an individual entry in the journal and keep reading it. Manual commentary has its own explicit action.
+
+A character has one proactive journal recollection per game login. Return visits, recent level gains, equipped upgrades and affinity milestones share that limit. The desktop records the addon's login ID when the player sees the message. Reconnecting the bridge or reloading the game UI preserves the limit. Immediate event reactions use their existing controls. Receipts that predate login tracking still enforce the seven-day interval.
+
 ## Validation boundary
 
 Tests cover clock boundaries, scene transitions, no catch-up, quotas, persistence, cancellation policy, and death cycles.

@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import type { DshPetPack } from '../../shared/dsh-pet'
+import type { DshPetGameActivity, DshPetPack } from '../../shared/dsh-pet'
 
 import { onMounted, onScopeDispose, ref, watch } from 'vue'
 
-import { nextPetAnimation, petAnimationUrl, petStatusAnimation, pickPetAnimation } from '../utils/dsh-pet-animation'
+import { petAnimationFile } from '../../shared/dsh-pet'
+import { isPetCanvasTransparent } from '../utils/dsh-pet-alpha'
+import { nextPetAnimation, petAnimationUrl, petStatusAnimation, pickPetAnimation, randomCategoryAnimation } from '../utils/dsh-pet-animation'
+import { PetVideo } from '../utils/pet-video'
 
 const props = withDefaults(defineProps<{
   pack: DshPetPack
@@ -13,7 +16,10 @@ const props = withDefaults(defineProps<{
   animation?: string
   speaking?: boolean
   thinking?: boolean
+  interactionActive?: boolean
+  randomWhenIdle?: boolean
   emotion?: string
+  gameActivity?: DshPetGameActivity
   scale?: number
 }>(), { paused: false, sleeping: false, facing: 'left', animation: '', speaking: false, thinking: false, emotion: 'neutral', scale: 1 })
 const emit = defineEmits<{
@@ -21,63 +27,131 @@ const emit = defineEmits<{
   'reset': []
   'update:sleeping': [value: boolean]
   'update:facing': [value: 'left' | 'right']
-  'dragStart': [event: PointerEvent]
+  'pointerHeld': [held: boolean]
+  'dragMove': [event: PointerEvent, grab: { x: number, y: number }]
   'contextmenu': [event: MouseEvent]
 }>()
 const state = defineModel<'pending' | 'loading' | 'mounted'>('state', { default: 'pending' })
 const canvas = ref<HTMLCanvasElement>()
-const firstVideo = ref<HTMLVideoElement>()
-const secondVideo = ref<HTMLVideoElement>()
 const direction = ref(props.facing)
-let front = -1
+let nextFacing: 'left' | 'right' | undefined
+let clip: PetVideo | undefined
 let generation = 0
 let mounted = false
 let controller: AbortController | undefined
 let raf = 0
-let previousFrame = 0
+let previousFrame: number | undefined
+let lastDrawTime = 0
 let observer: ResizeObserver | undefined
 let current = ''
 let turnsAfterClip = false
 let sleepPhase: 'awake' | 'start' | 'loop' | 'end' = 'awake'
 let sleepSet: NonNullable<DshPetPack['animations']['sleep']>[number] | undefined
-let pointer: { id: number, x: number, y: number, dragging: boolean } | undefined
-const urls: Array<string | undefined> = [undefined, undefined]
-const videos = () => [firstVideo.value, secondVideo.value]
+let activityIdentity = props.gameActivity?.identity
+let gameAfk = props.gameActivity?.afk === true
+let gameCampfire = props.gameActivity?.campfire === true
+let campfireSequence: string[] = []
+let campfireIndex = 0
+let previousRun = ''
+const longPressMs = 500
+let pointer: {
+  id: number
+  screenX: number
+  screenY: number
+  grab: { x: number, y: number }
+  dragging: boolean
+  canActivate: boolean
+  holdTimer?: number
+} | undefined
+const interruptFadeMs = 150
+let interruptedFrame: { image: HTMLCanvasElement, elapsed: number } | undefined
 
 function draw() {
   const surface = canvas.value
-  const video = videos()[front]
+  const image = clip?.video
   const context = surface?.getContext('2d', { willReadFrequently: true })
-  if (!surface || !context || !video || video.readyState < 2)
+  if (!surface || !context || !image || image.readyState < HTMLMediaElement.HAVE_CURRENT_DATA)
     return
   context.setTransform(1, 0, 0, 1, 0, 0)
   context.clearRect(0, 0, surface.width, surface.height)
-  const scale = Math.min(surface.width / video.videoWidth, surface.height / video.videoHeight) * Math.min(2, Math.max(0.5, props.scale))
-  const width = video.videoWidth * scale
-  const height = video.videoHeight * scale
+  const scale = Math.min(surface.width / image.videoWidth, surface.height / image.videoHeight) * Math.min(2, Math.max(0.5, props.scale))
+  const width = image.videoWidth * scale
+  const height = image.videoHeight * scale
+  let incomingWeight = 1
+  if (interruptedFrame) {
+    if (interruptedFrame.elapsed < interruptFadeMs) {
+      incomingWeight = interruptedFrame.elapsed / interruptFadeMs
+      const image = interruptedFrame.image
+      const fit = Math.min(surface.width / image.width, surface.height / image.height)
+      const imageWidth = image.width * fit
+      const imageHeight = image.height * fit
+      context.save()
+      context.globalAlpha = 1 - incomingWeight
+      context.drawImage(image, (surface.width - imageWidth) / 2, (surface.height - imageHeight) / 2, imageWidth, imageHeight)
+      context.restore()
+    }
+    else {
+      interruptedFrame = undefined
+    }
+  }
   context.save()
+  if (incomingWeight < 1) {
+    // Add weighted premultiplied colors so transparent edges retain their opacity.
+    context.globalCompositeOperation = 'lighter'
+    context.globalAlpha = incomingWeight
+  }
   if (direction.value === 'right') {
     context.translate(surface.width, 0)
     context.scale(-1, 1)
   }
-  context.drawImage(video, (surface.width - width) / 2, (surface.height - height) / 2, width, height)
+  context.drawImage(image, (surface.width - width) / 2, (surface.height - height) / 2, width, height)
   context.restore()
 }
 
 function frame(time: number) {
   if (!mounted || props.paused)
     return
-  if (time - previousFrame >= 30) {
-    draw()
-    previousFrame = time
+  const delta = previousFrame === undefined ? 0 : time - previousFrame
+  previousFrame = time
+  if (!clip)
+    return
+  try {
+    if (clip.video.error)
+      throw new Error(clip.video.error.message || 'Pet WebM playback failed')
+    if (interruptedFrame)
+      interruptedFrame.elapsed += delta
+    if (time - lastDrawTime >= 30 || interruptedFrame) {
+      draw()
+      lastDrawTime = time
+    }
+    if (clip.video.ended && !controller) {
+      advance()
+      return
+    }
+    raf = requestAnimationFrame(frame)
   }
-  raf = requestAnimationFrame(frame)
+  catch (error) {
+    emit('error', error instanceof Error ? error : new Error('Pet WebM playback failed'))
+  }
 }
 
 function startFrames() {
   cancelAnimationFrame(raf)
-  if (mounted && !props.paused)
-    raf = requestAnimationFrame(frame)
+  previousFrame = undefined
+  const video = clip?.video
+  if (!mounted || !video)
+    return
+  if (props.paused) {
+    video.pause()
+    return
+  }
+  if (!video.ended) {
+    void video.play().catch((error) => {
+      if (mounted && clip?.video === video && !props.paused && error?.name !== 'AbortError')
+        emit('error', error instanceof Error ? error : new Error('Pet WebM playback failed'))
+    })
+  }
+  raf = requestAnimationFrame(frame)
 }
 
 function resize() {
@@ -91,7 +165,7 @@ function resize() {
   draw()
 }
 
-/** A/B slots keep the last complete frame visible. Generation checks prevent obsolete fetches and decode events from taking ownership. */
+/** Keep the displayed frame while a replacement loads. Only the latest request can take ownership. */
 async function playAnimation(name: string, loop = false, turn = false) {
   if (!mounted)
     return
@@ -99,63 +173,43 @@ async function playAnimation(name: string, loop = false, turn = false) {
   controller?.abort()
   const pending = new AbortController()
   controller = pending
-  const slot = front === 0 ? 1 : 0
-  const video = videos()[slot]
-  if (!video)
-    return
-  video.onloadeddata = null
-  video.onended = null
-  video.onerror = null
-  video.pause()
-  if (front === -1)
+  const signal = AbortSignal.any([pending.signal, AbortSignal.timeout(15_000)])
+  if (!clip)
     state.value = 'loading'
   try {
-    const url = petAnimationUrl(props.pack, name, document.baseURI)
-    const response = await fetch(url, { signal: AbortSignal.any([pending.signal, AbortSignal.timeout(15_000)]) })
+    const response = await fetch(petAnimationUrl(props.pack, name, document.baseURI), { signal })
     if (!response.ok)
       throw new Error('Pet animation could not be loaded')
     const media = await response.blob()
     if (media.size === 0 || media.size > 64 * 1024 * 1024)
       throw new Error('Invalid pet animation size')
-    if (!mounted || generation !== ownGeneration)
+    const next = await PetVideo.open(media, loop, signal)
+    if (!mounted || generation !== ownGeneration || signal.aborted) {
+      next.close()
+      signal.throwIfAborted()
       return
-    const previous = urls[slot]
-    if (previous)
-      URL.revokeObjectURL(previous)
-    urls[slot] = URL.createObjectURL(media)
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Pet animation decoding timed out')), 15_000)
-      const complete = (error?: Error) => {
-        clearTimeout(timer)
-        pending.signal.removeEventListener('abort', onAbort)
-        error ? reject(error) : resolve()
-      }
-      function onAbort() {
-        complete(new Error('Pet animation was replaced'))
-      }
-      pending.signal.addEventListener('abort', onAbort, { once: true })
-      video.onloadeddata = () => complete()
-      video.onerror = () => complete(new Error('Pet animation could not be decoded'))
-      video.loop = loop
-      video.src = urls[slot]!
-      video.load()
-    })
-    if (!mounted || generation !== ownGeneration)
-      return
-    if (!props.paused)
-      await video.play()
-    if (!mounted || generation !== ownGeneration)
-      return
-    const outgoing = videos()[front]
-    if (outgoing && outgoing !== video) {
-      outgoing.onended = null
-      outgoing.pause()
     }
-    front = slot
+    interruptedFrame = undefined
+    const surface = canvas.value
+    if (clip && (!clip.video.ended || nextFacing) && surface?.width && surface.height) {
+      const image = document.createElement('canvas')
+      image.width = surface.width
+      image.height = surface.height
+      const context = image.getContext('2d')
+      if (context) {
+        context.drawImage(surface, 0, 0)
+        interruptedFrame = { image, elapsed: 0 }
+      }
+    }
+    clip?.close()
+    clip = next
+    if (nextFacing) {
+      direction.value = nextFacing
+      nextFacing = undefined
+      emit('update:facing', direction.value)
+    }
     current = name
     turnsAfterClip = turn
-    video.onended = () => front === slot && advance()
-    video.onerror = () => emit('error', new Error('Pet animation playback failed'))
     state.value = 'mounted'
     draw()
     startFrames()
@@ -164,6 +218,52 @@ async function playAnimation(name: string, loop = false, turn = false) {
     if (mounted && generation === ownGeneration && !pending.signal.aborted)
       emit('error', error instanceof Error ? error : new Error('Pet animation failed'))
   }
+  finally {
+    if (controller === pending)
+      controller = undefined
+  }
+}
+
+function playCampfire() {
+  const actions = props.pack.animations.baifan
+  if (!actions?.length)
+    return false
+  if (campfireIndex >= campfireSequence.length) {
+    const runs = actions.filter(name => name === '开心小跑' || name === '侧身急躁跑')
+    previousRun = pickPetAnimation(runs, previousRun) ?? ''
+    const meals = actions.filter(name => name !== '开心小跑' && name !== '侧身急躁跑')
+    campfireSequence = previousRun ? [previousRun, ...meals] : meals
+    campfireIndex = 0
+  }
+  const name = campfireSequence[campfireIndex++]
+  if (!name)
+    return false
+  void playAnimation(name)
+  return true
+}
+
+function playAmbientAnimation(advancePreview = false) {
+  if (props.sleeping || gameAfk) {
+    // Packs without a sleep sequence can still rest while the character is away.
+    void playAnimation(pickPetAnimation(props.pack.animations.idle, current)!, true)
+    return
+  }
+  if (props.speaking || props.thinking) {
+    void playAnimation(petStatusAnimation(props.pack, props.speaking ? 'speaking' : 'thinking', current))
+    return
+  }
+  if (gameCampfire && playCampfire())
+    return
+  if (props.randomWhenIdle && !props.interactionActive) {
+    void playAnimation(randomCategoryAnimation(props.pack, current, nextFacing ?? direction.value))
+    return
+  }
+  if (advancePreview && !props.randomWhenIdle) {
+    const next = nextPetAnimation(props.pack, current, nextFacing ?? direction.value)
+    void playAnimation(next.name, false, next.turn)
+    return
+  }
+  void playAnimation(pickPetAnimation(props.pack.animations.idle, current)!, props.interactionActive)
 }
 
 function advance() {
@@ -178,81 +278,144 @@ function advance() {
     sleepPhase = 'awake'
     sleepSet = undefined
   }
-  if (props.speaking || props.thinking) {
-    void playAnimation(petStatusAnimation(props.pack, props.speaking ? 'speaking' : 'thinking', current))
-    return
-  }
-  if (turnsAfterClip) {
-    direction.value = direction.value === 'left' ? 'right' : 'left'
-    emit('update:facing', direction.value)
-  }
-  const next = nextPetAnimation(props.pack, current, direction.value)
-  void playAnimation(next.name, false, next.turn)
+  if (turnsAfterClip)
+    nextFacing = direction.value === 'left' ? 'right' : 'left'
+  playAmbientAnimation(true)
 }
 
 function setSleeping(value: boolean) {
+  if (pointer?.dragging)
+    return
   if (value) {
-    const sets = props.pack.animations.sleep
-    if (!sets?.length)
+    if (sleepPhase === 'start' || sleepPhase === 'loop')
       return
+    const sets = props.pack.animations.sleep
+    if (!sets?.length) {
+      playAmbientAnimation()
+      return
+    }
     sleepSet = sets[Math.floor(Math.random() * sets.length)]
     sleepPhase = 'start'
     void playAnimation(pickPetAnimation(sleepSet!.start)!)
   }
-  else if (sleepSet) {
+  else if (sleepSet && sleepPhase !== 'end') {
     sleepPhase = 'end'
     void playAnimation(pickPetAnimation(sleepSet.end)!)
+  }
+  else if (!props.pack.animations.sleep?.length) {
+    playAmbientAnimation()
   }
 }
 
 function retry() {
   emit('reset')
+  generation++
+  controller?.abort()
+  cancelAnimationFrame(raf)
+  clip?.close()
+  clip = undefined
+  interruptedFrame = undefined
+  const surface = canvas.value
+  surface?.getContext('2d')?.clearRect(0, 0, surface.width, surface.height)
+  current = ''
+  nextFacing = undefined
+  turnsAfterClip = false
+  releasePointer()
   sleepPhase = 'awake'
   sleepSet = undefined
-  front = -1
-  if (props.sleeping && props.pack.animations.sleep?.length)
+  campfireSequence = []
+  campfireIndex = 0
+  previousRun = ''
+  if ((props.sleeping || gameAfk) && props.pack.animations.sleep?.length)
     setSleeping(true)
   else
-    void playAnimation(pickPetAnimation(props.pack.animations.idle)!)
+    playAmbientAnimation()
 }
 
-function pointerDown(event: PointerEvent) {
-  if (event.button !== 0)
+function pointerDown(event: PointerEvent, canActivate = true) {
+  if (pointer || event.button !== 0 || !event.isPrimary)
     return
-  pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, dragging: false }
   canvas.value?.setPointerCapture(event.pointerId)
+  pointer = {
+    id: event.pointerId,
+    screenX: event.screenX,
+    screenY: event.screenY,
+    grab: { x: event.screenX - window.screenX, y: event.screenY - window.screenY },
+    dragging: false,
+    canActivate,
+  }
+  if (canActivate && event.pointerType === 'mouse' && !isPetCanvasTransparent(canvas.value, event.clientX, event.clientY))
+    pointer.holdTimer = window.setTimeout(startDragging, longPressMs)
+  emit('pointerHeld', true)
 }
 
-function pointerMove(event: PointerEvent) {
-  if (!pointer || pointer.id !== event.pointerId || pointer.dragging || Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) <= 6)
+function beginWindowDrag(event: PointerEvent) {
+  pointerDown(event, false)
+}
+
+function startDragging() {
+  if (!pointer || pointer.dragging)
     return
+  window.clearTimeout(pointer.holdTimer)
   pointer.dragging = true
   const name = pickPetAnimation(props.pack.animations.drag)
   if (name)
     void playAnimation(name, true)
-  emit('dragStart', event)
 }
 
-function endDrag() {
-  if (!pointer)
-    return
-  const dragged = pointer.dragging
-  pointer = undefined
-  if (dragged)
-    advance()
-}
-
-function pointerUp(event: PointerEvent) {
+function pointerMove(event: PointerEvent) {
   if (!pointer || pointer.id !== event.pointerId)
     return
-  const dragged = pointer.dragging
-  endDrag()
-  if (dragged)
+  if (!pointer.dragging) {
+    if (Math.hypot(event.screenX - pointer.screenX, event.screenY - pointer.screenY) <= 6)
+      return
+    startDragging()
+  }
+  emit('dragMove', event, pointer.grab)
+}
+
+function releasePointer() {
+  if (!pointer)
     return
-  activate()
+  const { id, holdTimer } = pointer
+  window.clearTimeout(holdTimer)
+  pointer = undefined
+  if (canvas.value?.hasPointerCapture(id))
+    canvas.value.releasePointerCapture(id)
+  emit('pointerHeld', false)
+}
+
+function finishGesture(event: PointerEvent | FocusEvent) {
+  if (!pointer || (event instanceof PointerEvent && pointer.id !== event.pointerId))
+    return
+  const { dragging, canActivate } = pointer
+  releasePointer()
+  if (!dragging) {
+    if (canActivate && event.type === 'pointerup')
+      activate()
+    return
+  }
+  if (props.sleeping || gameAfk) {
+    if (sleepSet && sleepPhase !== 'end') {
+      sleepPhase = 'loop'
+      void playAnimation(pickPetAnimation(sleepSet.loop)!, true)
+    }
+    else {
+      setSleeping(true)
+    }
+  }
+  else if (sleepSet) {
+    sleepPhase = 'end'
+    void playAnimation(pickPetAnimation(sleepSet.end)!)
+  }
+  else {
+    playAmbientAnimation()
+  }
 }
 
 function activate() {
+  if (gameAfk || pointer?.dragging)
+    return
   if (props.sleeping) {
     emit('update:sleeping', false)
     return
@@ -263,12 +426,55 @@ function activate() {
 }
 
 watch(() => props.pack, () => retry())
-watch(() => props.facing, value => direction.value = value)
+watch(() => props.facing, (value) => {
+  nextFacing = undefined
+  direction.value = value
+  draw()
+})
 watch(() => props.scale, draw)
-watch(() => props.animation, value => value && void playAnimation(value))
-watch(() => props.sleeping, setSleeping)
+watch(() => props.animation, (value) => {
+  if (value && !gameAfk && !pointer?.dragging)
+    void playAnimation(value)
+})
+watch(() => props.sleeping, value => setSleeping(value || gameAfk))
+watch(() => props.gameActivity, (activity) => {
+  const previousAfk = gameAfk
+  const previousCampfire = gameCampfire
+  const changedPlayer = activityIdentity !== activity?.identity
+  activityIdentity = activity?.identity
+  if (changedPlayer) {
+    gameAfk = activity?.afk === true
+    campfireSequence = []
+    campfireIndex = 0
+    previousRun = ''
+    if (!props.sleeping) {
+      sleepPhase = 'awake'
+      sleepSet = undefined
+    }
+  }
+  else if (typeof activity?.afk === 'boolean') {
+    gameAfk = activity.afk
+  }
+  gameCampfire = activity?.campfire === true
+  if (!mounted)
+    return
+  if (props.sleeping || gameAfk) {
+    if (sleepPhase === 'awake' || sleepPhase === 'end')
+      setSleeping(true)
+    return
+  }
+  if (!changedPlayer && previousAfk && activity?.afk === false) {
+    setSleeping(false)
+    return
+  }
+  if ((changedPlayer || previousCampfire !== gameCampfire) && sleepPhase === 'awake' && !pointer?.dragging) {
+    campfireSequence = []
+    campfireIndex = 0
+    playAmbientAnimation()
+  }
+})
 watch(() => props.emotion, (emotion) => {
-  if (sleepPhase !== 'awake' || props.speaking || props.thinking || pointer?.dragging)
+  if (sleepPhase !== 'awake' || props.speaking || props.thinking || gameCampfire || pointer?.dragging)
     return
   const animations: Record<string, string> = {
     happy: '工作状态-雀跃庆祝',
@@ -281,34 +487,22 @@ watch(() => props.emotion, (emotion) => {
     awkward: '点击回应-害羞惊讶',
   }
   const name = animations[emotion]
-  if (name && props.pack.files.includes(`${name}.webm`))
+  if (name && petAnimationFile(props.pack, name))
     void playAnimation(name)
 })
-watch([() => props.speaking, () => props.thinking], () => {
+watch([() => props.speaking, () => props.thinking, () => props.interactionActive], () => {
   if (sleepPhase !== 'awake' || pointer?.dragging)
     return
-  if (props.speaking || props.thinking)
-    void playAnimation(petStatusAnimation(props.pack, props.speaking ? 'speaking' : 'thinking', current))
-  else
-    void playAnimation(pickPetAnimation(props.pack.animations.idle, current)!)
+  playAmbientAnimation()
 })
-watch(() => props.paused, (paused) => {
-  if (paused) {
-    cancelAnimationFrame(raf)
-    videos().forEach(video => video?.pause())
-  }
-  else {
-    void videos()[front]?.play().catch(error => emit('error', error))
-    startFrames()
-  }
-})
+watch(() => props.paused, startFrames)
 
 onMounted(() => {
   mounted = true
   observer = new ResizeObserver(resize)
   observer.observe(canvas.value!)
-  window.addEventListener('pointerup', pointerUp)
-  window.addEventListener('blur', endDrag)
+  window.addEventListener('pointerup', finishGesture)
+  window.addEventListener('blur', finishGesture)
   resize()
   retry()
 })
@@ -318,22 +512,15 @@ onScopeDispose(() => {
   controller?.abort()
   cancelAnimationFrame(raf)
   observer?.disconnect()
-  window.removeEventListener('pointerup', pointerUp)
-  window.removeEventListener('blur', endDrag)
-  videos().forEach((video) => {
-    if (!video)
-      return
-    video.onloadeddata = null
-    video.onended = null
-    video.onerror = null
-    video.pause()
-    video.removeAttribute('src')
-    video.load()
-  })
-  urls.forEach(url => url && URL.revokeObjectURL(url))
+  window.removeEventListener('pointerup', finishGesture)
+  window.removeEventListener('blur', finishGesture)
+  releasePointer()
+  clip?.close()
+  clip = undefined
+  interruptedFrame = undefined
 })
 
-defineExpose({ canvasElement: () => canvas.value, playAnimation, retry, endDrag })
+defineExpose({ canvasElement: () => canvas.value, playAnimation, retry, beginWindowDrag })
 </script>
 
 <template>
@@ -346,12 +533,12 @@ defineExpose({ canvasElement: () => canvas.value, playAnimation, retry, endDrag 
       :class="['h-full w-full touch-none select-none']"
       @pointerdown="pointerDown"
       @pointermove="pointerMove"
-      @pointercancel="endDrag"
+      @pointercancel="finishGesture"
+      @lostpointercapture="finishGesture"
+      @dragstart.prevent
       @contextmenu="emit('contextmenu', $event)"
-      @keydown.enter="activate"
-      @keydown.space.prevent="activate"
+      @keydown.enter.exact="activate"
+      @keydown.space.exact.prevent="activate"
     />
-    <video ref="firstVideo" muted playsinline preload="auto" aria-hidden="true" :class="['pointer-events-none absolute h-px w-px opacity-0']" />
-    <video ref="secondVideo" muted playsinline preload="auto" aria-hidden="true" :class="['pointer-events-none absolute h-px w-px opacity-0']" />
   </div>
 </template>

@@ -6,6 +6,7 @@ import type { GoldState } from './wow-companion-gold'
 import type { ItemStorageSummary } from './wow-companion-item-storage'
 import type { LevelHistoryState } from './wow-companion-level-history'
 import type { EquipmentLoadoutsState } from './wow-companion-loadout'
+import type { MilestoneNotice } from './wow-companion-memory'
 
 import { array, boolean, check, finite, integer, literal, looseObject, maxLength, maxValue, minLength, minValue, nullable, number, object, optional, picklist, pipe, string, transform } from 'valibot'
 
@@ -73,6 +74,8 @@ const snapshotFieldsSchema = looseObject({
   combat: boolean(),
   dead: boolean(),
   online: boolean(),
+  afk: optional(boolean()),
+  campfire: optional(boolean()),
   account: moneyIdSchema,
   moneyEpoch: moneyIdSchema,
   copper: nullable(copperSchema),
@@ -95,9 +98,11 @@ export const snapshotSchema = pipe(snapshotFieldsSchema, check((snapshot) => {
 }, 'Login progress requires both the login identity and combat count.'), check(snapshot => !snapshot.weaponSkills
   || (snapshot.weaponSkills.session === snapshot.session && snapshot.weaponSkills.guid === snapshot.guid), 'Weapon skills require the current character and session.'), check(snapshot => snapshot.instanceID == null
     || (snapshot.instanceType !== undefined && !['none', 'unknown'].includes(snapshot.instanceType)), 'Instance IDs require an observed instance type.'), transform((snapshot): InferOutput<typeof snapshotFieldsSchema> => {
-  const { loginId, combatEnds, weaponSkills, ...observations } = snapshot
+  const { loginId, combatEnds, weaponSkills, afk, campfire, ...observations } = snapshot
   return {
     ...observations,
+    ...(snapshot.online && afk !== undefined ? { afk } : {}),
+    ...(snapshot.online && campfire !== undefined ? { campfire } : {}),
     ...(snapshot.online && loginId !== undefined && combatEnds !== undefined ? { loginId, combatEnds } : {}),
     ...(snapshot.online && weaponSkills !== undefined ? { weaponSkills } : {}),
     // An absent pair is unknown. Offline observations and unknown maps cannot retain a current position.
@@ -219,6 +224,7 @@ export const defaultSettings: CompanionSettings = {
 
 /** Main owns this cache. A null bridge or an error means no current game observation. */
 export interface CompanionState {
+  affinityMilestone?: MilestoneNotice
   game: GameVersion
   settings: CompanionSettings
   bridge: BridgeStatus | null

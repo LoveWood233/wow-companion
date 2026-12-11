@@ -17,7 +17,7 @@ async function mediaStore(name: string, storeName: string) {
 describe('saved browser identity migration', () => {
   beforeEach(async () => {
     localStorage.clear()
-    const records = indexedDbDriver()
+    const records = indexedDbDriver({})
     await records.clear!('', {})
     for (const brand of [previousBrand, 'wow-companion']) {
       for (const [suffix, stores] of [['chat-assets', ['assets']], ['stickers', ['entries', 'images']]] as const) {

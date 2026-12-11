@@ -27,8 +27,9 @@ import { loadoutStateFixture } from '../../shared/wow-companion-loadout.test-hel
 import { i18n } from '../modules/i18n'
 import { useWowChatterSettingsStore } from './wow-chatter-settings'
 import { useWowCompanionStore } from './wow-companion'
+import { useWowEventPreferencesStore } from './wow-companion-event-preferences'
 
-const ipc = vi.hoisted(() => ({ state: vi.fn(), memory: vi.fn(), capacity: vi.fn(), claim: vi.fn(), setLimit: vi.fn(), activate: vi.fn(), remember: vi.fn(), unexpected: vi.fn() }))
+const ipc = vi.hoisted(() => ({ state: vi.fn(), memory: vi.fn(), capacity: vi.fn(), claim: vi.fn(), setLimit: vi.fn(), activate: vi.fn(), remember: vi.fn(), recall: vi.fn(), checkRecall: vi.fn(), markRecall: vi.fn(), milestone: vi.fn(), unexpected: vi.fn() }))
 vi.mock('@wow-companion/electron-vueuse', async (original) => {
   const { createContext } = await import('@moeru/eventa')
   const context = createContext()
@@ -44,6 +45,10 @@ vi.mock('@wow-companion/electron-vueuse', async (original) => {
         case 'eventa:invoke:wow-memory:set-limit-receive': return ipc.setLimit
         case 'eventa:invoke:wow-memory:activate-receive': return ipc.activate
         case 'eventa:invoke:wow-memory:remember-receive': return ipc.remember
+        case 'eventa:invoke:wow-journal:get-recall-receive': return ipc.recall
+        case 'eventa:invoke:wow-journal:check-recall-receive': return ipc.checkRecall
+        case 'eventa:invoke:wow-journal:mark-recall-receive': return ipc.markRecall
+        case 'eventa:invoke:wow-journal:claim-milestone-receive': return ipc.milestone
         default: return async () => {
           ipc.unexpected(event.receiveEvent?.id)
           throw new Error(`Unexpected IPC ${event.receiveEvent?.id}`)
@@ -127,8 +132,17 @@ async function companionFixture(options: { chat?: boolean, speech?: boolean, com
   }
   let entries: CompanionMemoryEntry[] = options.emptyMemory ? [] : [goal]
   const capacity = { limit: 1000, used: options.capacityFull ? 1000 : 0, full: options.capacityFull ?? false }
-  const memoryState = (): CompanionMemoryState => ({ entries: structuredClone(entries), relationship: { personaId: 'default', points: 0, stage: 0, visitedLocations: [], updatedAt: startedAt }, storageError: null, capacity: { ...capacity } })
+  const memoryState = (): CompanionMemoryState => ({
+    personaId: 'default',
+    entries: structuredClone(entries),
+    relationship: { character: { game, account: snapshot.account, guid: snapshot.guid }, level: 1, interactions: 0, characterLevel: snapshot.level, updatedAt: startedAt },
+    storageError: null,
+    capacity: { ...capacity },
+  })
   ipc.memory.mockImplementation(async () => memoryState())
+  ipc.recall.mockResolvedValue(null)
+  ipc.checkRecall.mockResolvedValue(true)
+  ipc.markRecall.mockResolvedValue(true)
   ipc.capacity.mockImplementation(async () => ({ ...capacity }))
   ipc.claim.mockResolvedValue(true)
   ipc.setLimit.mockImplementation(async () => {
@@ -226,6 +240,68 @@ async function companionFixture(options: { chat?: boolean, speech?: boolean, com
   return { companion: companion!, state, snapshot, sessions, sessionId, stream, synthesize, output, preferences, observedUserInput, refreshAt, observeUntil, goal, sendMessage: (text: string, messageId = 'owner-input-memory-limit') => useChatStore(pinia).send({ sessionId, text, messageId }), cancelMessage: () => useChatStore(pinia).cancelTurn({ sessionId, turnId: 'owner-input-memory-limit' }), setMemories: (value: CompanionMemoryEntry[]) => entries = value, removeMemories: () => entries = [], deferModel: () => deferred = true, resolveModel: (text: string) => pendingModels.at(-1)?.resolve(text), setReply: (text: string) => reply = text, progress: () => JSON.parse(localStorage.getItem(combatKey) ?? '[]') as { consumed: number }[] }
 }
 
+describe('affinity ceremony delivery', () => {
+  function promote(result: Awaited<ReturnType<typeof companionFixture>>) {
+    result.state.affinityMilestone = { character: result.goal.character!, loginId: result.snapshot.loginId!, level: 2, occurredAt: Date.now() }
+    ipc.milestone.mockImplementation(async () => {
+      const pending = !!result.state.affinityMilestone
+      delete result.state.affinityMilestone
+      return pending
+    })
+  }
+
+  it('waits through combat, then speaks once without spending a regular interaction', async () => {
+    const result = await companionFixture({ combat: true, emptyMemory: true })
+    promote(result)
+    await result.refreshAt(startedAt + 1000)
+    result.snapshot.combat = false
+    result.snapshot.combatEnds = 6
+    for (const seconds of [2, 5, 9, 11]) await result.refreshAt(startedAt + seconds * 1000)
+    expect(result.stream).not.toHaveBeenCalled()
+    await result.refreshAt(startedAt + 12_000)
+    await expect.poll(() => ipc.milestone.mock.calls.length).toBe(1)
+    await expect.poll(() => result.synthesize.mock.calls.length).toBeGreaterThan(0)
+    await result.refreshAt(startedAt + 15_000)
+    expect(result.stream).toHaveBeenCalledTimes(1)
+    expect(ipc.markRecall).not.toHaveBeenCalled()
+    expect(result.progress()).toEqual([])
+  })
+
+  it('leaves a muted promotion in the journal and never replays it when unmuted', async () => {
+    const result = await companionFixture()
+    promote(result)
+    result.state.settings.muted = true
+    await result.refreshAt(startedAt + 1000)
+    await expect.poll(() => ipc.milestone.mock.calls.length).toBe(1)
+    result.state.settings.muted = false
+    for (const seconds of [4, 8, 12, 16]) await result.refreshAt(startedAt + seconds * 1000)
+    expect(result.stream).not.toHaveBeenCalled()
+    expect(result.synthesize).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])('uses the shared recall receipt only for a still eligible favorite (eligible %s)', async (eligible) => {
+    const result = await companionFixture({ emptyMemory: true, combats: 4, speech: false })
+    await result.observeUntil(startedAt + 286_000)
+    result.snapshot.combatEnds = 5
+    for (const seconds of [290, 294, 298]) await result.refreshAt(startedAt + seconds * 1000)
+    promote(result)
+    ipc.recall.mockResolvedValue({ id: 'saved-location', token: 'ticket', stage: 2, ownerNote: 'Private note authorized for ordinary chatter only', fact: { kind: 'location', zone: 'Moonbrook' } })
+    result.deferModel()
+    await result.refreshAt(startedAt + 300_000)
+    await expect.poll(() => result.stream.mock.calls.length).toBe(1)
+    expect(ipc.recall).toHaveBeenCalledWith(expect.objectContaining({ favoritesOnly: true }))
+    expect(JSON.stringify(result.stream.mock.calls[0]?.[2])).not.toContain('Private note authorized for ordinary chatter only')
+    expect(ipc.markRecall).not.toHaveBeenCalled()
+    ipc.checkRecall.mockResolvedValue(eligible)
+    result.resolveModel('Moonbrook feels like an old friend, just as you do.')
+    await expect.poll(() => ipc.milestone.mock.calls.length).toBe(1)
+    await expect.poll(() => result.companion.chatterCaption.length).toBeGreaterThan(0)
+    expect(result.companion.chatterCaption.includes('Moonbrook')).toBe(eligible)
+    expect(ipc.markRecall).toHaveBeenCalledTimes(eligible ? 1 : 0)
+    expect(result.progress()).toHaveLength(eligible ? 1 : 0)
+  })
+})
+
 describe('location speech in Forever', () => {
   it('introduces Stranglethorn without citations or an unrelated saved loadout', async () => {
     const result = await companionFixture({ game: 'forever' })
@@ -309,6 +385,39 @@ it('passes only location facts and narration guidance to the Retail arrival mode
 })
 
 describe('fixed game notices with the shared voice owner', () => {
+  it.each(['silent', 'caption'] as const)('applies the %s event preference to a live level increase with speech configured', async (mode) => {
+    const result = await companionFixture()
+    useWowEventPreferencesStore().setMode(result.goal.character!, 'level', mode)
+    result.state.settings.levelUp = true
+    result.snapshot.level++
+    result.state.bridge!.events = [{ id: 1, type: 'level_up', timestamp: new Date(startedAt + 1000).toISOString(), title: 'Level up', detail: '', snapshot: structuredClone(result.snapshot), demo: false }]
+    result.state.bridge!.eventCursor = 1
+    await result.refreshAt(startedAt + 1000)
+    expect(result.companion.chatterCaption).toBe(mode === 'silent' ? '' : i18n.global.t('wow-companion.event-preferences.short-level_up', { player: result.snapshot.name, level: result.snapshot.level }))
+    expect(result.synthesize).not.toHaveBeenCalled()
+    expect(result.stream).not.toHaveBeenCalled()
+  })
+
+  it('quiets the current player from owner chat, still accepts manual conversation, and waits for a fresh interval on resume', async () => {
+    const result = await companionFixture({ speech: false })
+    const settings = useWowEventPreferencesStore()
+    const character = result.goal.character!
+    await result.sendMessage('安静一会儿', 'quiet-command')
+    expect(settings.quiet(character, result.snapshot.loginId)).toBe(true)
+    await result.sendMessage('我现在几级？', 'manual-while-quiet')
+    expect(result.observedUserInput.mock.calls).toHaveLength(2)
+    expect(result.stream).toHaveBeenCalledTimes(2)
+    await result.observeUntil(startedAt + 500_000)
+    expect(result.stream).toHaveBeenCalledTimes(2)
+    expect(result.progress()).toEqual([])
+    await result.sendMessage('可以聊天了', 'resume-command')
+    expect(settings.quiet(character, result.snapshot.loginId)).toBe(false)
+    await result.refreshAt(startedAt + 500_100)
+    expect(result.stream).toHaveBeenCalledTimes(3)
+    await result.observeUntil(startedAt + 800_100)
+    await expect.poll(() => result.progress()[0]?.consumed).toBe(5)
+  })
+
   it('speaks a level event without a chat model or a model request', async () => {
     const result = await companionFixture({ chat: false })
     result.state.settings.levelUp = true
@@ -347,6 +456,7 @@ describe('fixed game notices with the shared voice owner', () => {
 
   it('speaks the measured low-health alert during combat without invoking the chat model', async () => {
     const result = await companionFixture({ chat: false, speech: true })
+    useWowEventPreferencesStore().setQuiet(result.goal.character!, result.snapshot.loginId!, 'login')
     result.snapshot.combat = true
     result.state.settings.quietInCombat = true
     result.state.bridge!.events = [{ id: 1, type: 'low_health', healthPercent: 19, timestamp: new Date(startedAt + 1000).toISOString(), title: 'Low health', detail: '', snapshot: structuredClone(result.snapshot), demo: false }]
@@ -445,6 +555,113 @@ describe('fixed game notices with the shared voice owner', () => {
 })
 
 describe('ordinary companion chatter with real store ownership', () => {
+  const journal = { id: 'entry-private-id', token: 'private-receipt-token', stage: 4, fact: { kind: 'outdoor-death', zone: 'Elwynn Forest' } }
+
+  it('sends one scoped journal fact and records it only once the player can see the reply', async () => {
+    const result = await companionFixture({ game: 'forever', speech: false })
+    result.setMemories([
+      { ...result.goal, kind: 'preference', text: 'Please call me Frost.' },
+      { ...result.goal, kind: 'experience', text: 'Unrelated private memory' },
+      { ...result.goal, kind: 'experience', source: 'game-live', text: 'Unrelated automatic location', fact: { kind: 'location', map: 12, zone: 'Other map', instanceType: 'none' } },
+    ])
+    ipc.recall.mockResolvedValue(journal)
+    let captionAtReceipt = ''
+    ipc.markRecall.mockImplementation(async () => {
+      captionAtReceipt = result.companion.chatterCaption
+      return true
+    })
+    result.setReply('I remember this place. Take your time, Frost.')
+    await result.observeUntil(startedAt + 299_000)
+    expect(ipc.recall).not.toHaveBeenCalled()
+    await result.refreshAt(startedAt + 300_000)
+    await expect.poll(() => ipc.markRecall.mock.calls.length).toBe(1)
+    const { account, guid, session, map } = result.snapshot
+    const scope = { character: { game: 'forever', account, guid }, personaId: 'default', session, map, instanceType: 'none', instanceID: 0 }
+    expect(ipc.recall).toHaveBeenCalledExactlyOnceWith(scope)
+    expect(ipc.checkRecall.mock.calls).toEqual(Array.from({ length: 2 }, () => [{ ...scope, id: journal.id, token: journal.token }]))
+    expect(ipc.markRecall).toHaveBeenCalledExactlyOnceWith({ ...scope, id: journal.id, token: journal.token })
+    const conversation = JSON.stringify(result.stream.mock.lastCall?.[2])
+    for (const text of ['Please call me Frost.', 'Elwynn Forest', 'outdoor-death', 'Never count deaths', 'Pick up the thread in a familiar voice', 'calm Warcraft companion'])
+      expect(conversation).toContain(text)
+    for (const text of ['Unrelated private memory', 'Unrelated automatic location', 'Give the player space.', journal.id, journal.token])
+      expect(conversation).not.toContain(text)
+    expect(captionAtReceipt).toBe('I remember this place. Take your time, Frost.')
+    expect(result.progress()[0]?.consumed).toBe(5)
+    expect(result.synthesize).not.toHaveBeenCalled()
+  })
+
+  it.each(['silent', 'caption'] as const)('applies death mode %s to scheduled journal recall before synthesis', async (mode) => {
+    const result = await companionFixture({ emptyMemory: true })
+    useWowEventPreferencesStore().setMode(result.goal.character!, 'death', mode)
+    ipc.recall.mockResolvedValue(journal)
+    await result.observeUntil(startedAt + 300_000)
+    await expect.poll(() => result.companion.profiles.retail.responseState).toBe(mode === 'silent' ? 'idle' : 'submitted')
+    expect(result.stream).toHaveBeenCalledTimes(mode === 'silent' ? 0 : 1)
+    expect(ipc.markRecall).toHaveBeenCalledTimes(mode === 'silent' ? 0 : 1)
+    const request = ipc.recall.mock.lastCall![0]
+    expect(request.silentEvents).toEqual(mode === 'silent' ? ['death'] : undefined)
+    expect(result.synthesize).not.toHaveBeenCalled()
+  })
+
+  it('retries only a failed delivery receipt, using the same ticket without replaying the reply', async () => {
+    const result = await companionFixture({ emptyMemory: true })
+    ipc.recall.mockResolvedValue(journal)
+    ipc.markRecall.mockRejectedValueOnce(new Error('Temporary IPC error'))
+    await result.observeUntil(startedAt + 300_000)
+    await expect.poll(() => result.synthesize.mock.calls.length).toBe(1)
+    expect(ipc.markRecall.mock.calls).toHaveLength(2)
+    expect(ipc.markRecall.mock.calls[1]).toEqual(ipc.markRecall.mock.calls[0])
+    expect(result.stream).toHaveBeenCalledTimes(1)
+    expect(result.sessions.messages.filter(message => message.role === 'assistant' && message.proactive?.source === 'wow-companion-chatter')).toHaveLength(1)
+  })
+
+  it('does not retry an invalidated receipt or speak it after it is rejected', async () => {
+    const result = await companionFixture({ emptyMemory: true })
+    ipc.recall.mockResolvedValue(journal)
+    ipc.markRecall.mockResolvedValue(false)
+    await result.observeUntil(startedAt + 300_000)
+    await expect.poll(() => result.progress()[0]?.consumed).toBe(5)
+    expect(ipc.markRecall).toHaveBeenCalledTimes(1)
+    expect(result.synthesize).not.toHaveBeenCalled()
+  })
+
+  it('blocks a hallucinated loss tally before captions, chat history, voice and acknowledgement', async () => {
+    const result = await companionFixture({ emptyMemory: true })
+    ipc.recall.mockResolvedValue(journal)
+    result.setReply('上次你在这里死了四次。')
+    await result.observeUntil(startedAt + 300_000)
+    await expect.poll(() => result.companion.profiles.retail.responseState).toBe('idle')
+    expect(result.stream).toHaveBeenCalledTimes(1)
+    expect(result.companion.chatterCaption).toBe('')
+    expect(result.sessions.messages.filter(message => message.role === 'assistant' && message.proactive?.source === 'wow-companion-chatter')).toEqual([])
+    expect(result.synthesize).not.toHaveBeenCalled()
+    expect(ipc.markRecall).not.toHaveBeenCalled()
+    expect(result.progress()).toEqual([])
+  })
+
+  it.each(['suppressed', 'scene changed', 'current goal', 'empty reply'] as const)('discards an in-flight journal reply after %s without recording a mention or spending combat progress', async (reason) => {
+    const result = await companionFixture({ emptyMemory: true, speech: false })
+    ipc.recall.mockResolvedValue(journal)
+    result.deferModel()
+    await result.observeUntil(startedAt + 300_000)
+    await expect.poll(() => result.stream.mock.calls.length).toBe(1)
+    expect(ipc.markRecall).not.toHaveBeenCalled()
+    if (reason === 'suppressed')
+      ipc.checkRecall.mockResolvedValue(false)
+    if (reason === 'scene changed') {
+      result.snapshot.map++
+      await result.refreshAt(startedAt + 301_000)
+      ipc.checkRecall.mockResolvedValue(false)
+    }
+    if (reason === 'current goal')
+      result.setMemories([result.goal])
+    result.resolveModel(reason === 'empty reply' ? '  ' : 'Obsolete journal recollection.')
+    await expect.poll(() => result.companion.profiles.retail.responseState).toBe('idle')
+    expect(ipc.markRecall).not.toHaveBeenCalled()
+    expect(result.companion.chatterCaption).toBe('')
+    expect(result.progress()).toEqual([])
+  })
+
   it('requires five minutes and five addon-observed combat ends before requesting the model', async () => {
     const result = await companionFixture({ combats: 5 })
     await result.observeUntil(startedAt + 299_000)
@@ -457,6 +674,7 @@ describe('ordinary companion chatter with real store ownership', () => {
     expect(result.stream.mock.calls[0][3]?.supportsTools).toBe(false)
     expect(result.stream.mock.calls[0][3]?.taskTools).toEqual([])
     expect(result.progress()[0]?.consumed).toBe(5)
+    expect(ipc.recall).not.toHaveBeenCalled()
   })
 
   it('does not request the model or spend combat progress below five actual combat ends', async () => {
@@ -503,6 +721,37 @@ describe('ordinary companion chatter with real store ownership', () => {
     expect(result.stream).not.toHaveBeenCalled()
     expect(result.progress()[0]?.consumed).toBe(5)
     expect(result.output).not.toHaveBeenCalled()
+  })
+
+  it('continues ordinary chatter after a journal recall and keeps other game memories out of the next prompt', async () => {
+    const result = await companionFixture({ game: 'forever', emptyMemory: true, speech: false })
+    ipc.recall.mockResolvedValueOnce(journal)
+    await result.observeUntil(startedAt + 300_000)
+    await expect.poll(() => ipc.markRecall.mock.calls.length).toBe(1)
+
+    const location: CompanionMemoryEntry = {
+      ...result.goal,
+      id: 'previous-location',
+      kind: 'experience',
+      source: 'game-live',
+      text: 'Another journal event',
+      fact: { kind: 'location', map: result.snapshot.map, zone: result.snapshot.zone, instanceType: 'none' },
+    }
+    result.setMemories([location])
+    result.snapshot.combatEnds = 10
+    await result.observeUntil(startedAt + 610_000)
+    expect(result.stream).toHaveBeenCalledTimes(1)
+    expect(result.progress()[0]?.consumed).toBe(5)
+
+    const experience: CompanionMemoryEntry = { ...result.goal, id: 'manual-experience', kind: 'experience', text: 'I finished drawing my companion.' }
+    result.setMemories([location, experience])
+    await result.observeUntil(startedAt + 920_000)
+    await expect.poll(() => result.progress()[0]?.consumed).toBe(10)
+    expect(result.stream).toHaveBeenCalledTimes(2)
+    const prompt = JSON.stringify(result.stream.mock.lastCall?.[2])
+    expect(prompt).toContain(experience.text)
+    expect(prompt).not.toContain(location.text)
+    expect(ipc.markRecall).toHaveBeenCalledTimes(1)
   })
 
   it.each(['stop', 'disable', 'character', 'memory', 'short combat'] as const)('discards a late model result after %s', async (change) => {

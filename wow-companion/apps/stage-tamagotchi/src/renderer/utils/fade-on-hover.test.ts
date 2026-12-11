@@ -3,6 +3,19 @@ import { describe, expect, it } from 'vitest'
 import { resolveFadeOnHoverInteraction } from './fade-on-hover'
 
 describe('fade on hover interaction', () => {
+  it('keeps the pet visible and captures input over blank pixels until release', () => {
+    const hover = {
+      alwaysOnTop: true,
+      cursorInsideWindow: true,
+      clickThroughAvailable: true,
+      enabled: true,
+      transparentForFade: false,
+      transparentForPointer: true,
+    }
+    expect(resolveFadeOnHoverInteraction({ ...hover, pointerHeld: true })).toEqual({ fadeStage: false, ignoreMouseEvents: false })
+    expect(resolveFadeOnHoverInteraction({ ...hover, pointerHeld: false })).toEqual({ fadeStage: true, ignoreMouseEvents: true })
+  })
+
   it('lets pointer input reach the underlying app when a visible model fades', () => {
     const interaction = resolveFadeOnHoverInteraction({
       alwaysOnTop: true,

@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>战士动作预览 · 魔兽陪伴精灵</title>
+  <style>
+    :root { color-scheme: light; font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; background: #f5f3ed; color: #232a26; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(100% - 32px, 760px); margin: clamp(28px, 7vh, 72px) auto; }
+    header, .controls, .group, .navigation { display: flex; align-items: center; flex-wrap: wrap; }
+    header { gap: 8px 24px; justify-content: space-between; margin-bottom: 20px; }
+    h1 { margin: 0; font-size: clamp(28px, 5vw, 40px); letter-spacing: -.04em; }
+    header p { margin: 0; color: #505b54; font-size: 14px; line-height: 1.7; }
+    article { border: 1px solid #cbcec4; border-radius: 16px; background: #fffefb; overflow: hidden; }
+    .stage { position: relative; display: grid; place-items: center; background: #202728; }
+    .stage[data-tone="light"] { background: #e9e7df; }
+    video { display: block; width: min(100%, 504px); height: auto; aspect-ratio: 504 / 288; margin: clamp(20px, 6vw, 50px) 0; }
+    #message { position: absolute; bottom: 8px; max-width: 94%; margin: 0; padding: 6px 12px; color: white; background: #242824; border-radius: 4px; font-size: 14px; }
+    .panel { padding: clamp(16px, 4.5vw, 28px); }
+    .caption { display: inline-block; margin-bottom: 8px; color: #505b54; font-weight: 600; font-size: 14px; }
+    .navigation { gap: 10px; flex-wrap: nowrap; }
+    select, button { font: inherit; color: inherit; border: 1px solid #b7bcb3; background: #fffefb; border-radius: 7px; min-height: 40px; }
+    button { cursor: pointer; padding: 5px 12px; }
+    button:hover { border-color: #52715d; }
+    select { flex: 1; min-width: 0; padding: 6px; }
+    button:focus-visible, a:focus-visible, select:focus-visible { outline: 3px solid #45816b; outline-offset: 2px; }
+    .controls { margin-top: 18px; gap: 12px 20px; justify-content: space-between; }
+    .group { gap: 8px; }
+    a { color: #275a45; text-underline-offset: 4px; }
+    @media (max-width: 480px) { .navigation { gap: 6px; } button { padding-inline: 8px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>战士动作预览</h1>
+      <p>114 个动作 · 504 × 288 · 24 fps</p>
+    </header>
+    <article aria-label="动作播放器">
+      <div class="stage" id="stage" data-tone="dark">
+        <video width="504" height="288" id="player" muted loop playsinline autoplay></video>
+        <p role="status" id="message" hidden></p>
+      </div>
+      <div class="panel">
+        <label for="action" class="caption">当前动作</label>
+        <div class="navigation">
+          <button type="button" id="previous" aria-label="上一个动作">上一段</button>
+          <select id="action">
+            <option>三球抛接</option>
+            <option>下五子棋</option>
+            <option>东张西望</option>
+            <option>中秋赏月吃月饼</option>
+            <option>优雅女仆舞</option>
+            <option>余额-分文不剩</option>
+            <option>余额-数金皱眉</option>
+            <option>余额-袋空如洗</option>
+            <option>余额-金袋叮当</option>
+            <option>余额-钱袋如常</option>
+            <option>余额-钱袋满溢</option>
+            <option>侧身急躁跑</option>
+            <option>偷吃零食被抓住</option>
+            <option>写代码</option>
+            <option>写福字</option>
+            <option>凭空生花</option>
+            <option>动物环绕</option>
+            <option>原地专心玩魔方</option>
+            <option>原地小憩沉眠</option>
+            <option>原地左转奔跑</option>
+            <option>原地敲击桌面互动</option>
+            <option>原地漂浮踏步</option>
+            <option>原地跳跃抓碎头顶物品</option>
+            <option>原地蹲下玩玩具汽车</option>
+            <option>原地重力下蹲压缩</option>
+            <option>变鸽子</option>
+            <option>可爱宅舞</option>
+            <option>吃Token</option>
+            <option>吃冰淇淋融化</option>
+            <option>吃午餐</option>
+            <option>吃大闸蟹</option>
+            <option>吃年糕</option>
+            <option>吃早餐</option>
+            <option>吃晚餐</option>
+            <option>吃汤圆</option>
+            <option>吃白饭</option>
+            <option>吃粽子</option>
+            <option>吃糖葫芦</option>
+            <option>吃腊八粥</option>
+            <option>吃西瓜</option>
+            <option>吃重阳糕</option>
+            <option>吃长寿面</option>
+            <option>吃青团</option>
+            <option>吃饭&#183;碗饭</option>
+            <option>吃饭团</option>
+            <option>吃饺子</option>
+            <option>吹气球</option>
+            <option>吹笛子</option>
+            <option>哈欠连天</option>
+            <option>堆雪人</option>
+            <option>大口吃零食</option>
+            <option>女仆屈膝礼仪</option>
+            <option>小幅度原地360度旋转展示</option>
+            <option>小提琴演奏</option>
+            <option>工作状态-原地踱步张望</option>
+            <option>工作状态-垂头叹气冒汗</option>
+            <option>工作状态-忙碌点按</option>
+            <option>工作状态-思考冒泡</option>
+            <option>工作状态-清点归档</option>
+            <option>工作状态-雀跃庆祝</option>
+            <option>开心小跑</option>
+            <option>待机呼吸休闲</option>
+            <option>悠闲哼歌</option>
+            <option>扑克魔术</option>
+            <option>打瞌睡被惊醒</option>
+            <option>抽陀螺</option>
+            <option>拆礼物</option>
+            <option>插茱萸赏菊</option>
+            <option>摇扇纳凉</option>
+            <option>撸猫</option>
+            <option>收红包</option>
+            <option>放孔明灯</option>
+            <option>放河灯</option>
+            <option selected>放烟花</option>
+            <option>放风筝</option>
+            <option>整体换装试色</option>
+            <option>是啊，吃什么</option>
+            <option>晨间刷牙</option>
+            <option>期待开饭</option>
+            <option>涮火锅</option>
+            <option>深度思考碎碎念</option>
+            <option>点击回应-傲娇生气</option>
+            <option>点击回应-元气挥手</option>
+            <option>点击回应-害羞惊讶</option>
+            <option>点击回应-开心跃动</option>
+            <option>点击回应-挠痒咯咯笑</option>
+            <option>照镜子</option>
+            <option>玩水枪</option>
+            <option>玩游戏气急败坏</option>
+            <option>用鲸鱼尾巴拍打地面</option>
+            <option>睡觉-开始</option>
+            <option>睡觉-循环</option>
+            <option>睡觉-起来</option>
+            <option>碎碎念-发呆碎碎念</option>
+            <option>碎碎念-对屏碎碎念</option>
+            <option>碎碎念-擦桌碎碎念</option>
+            <option>穿针乞巧</option>
+            <option>舞狮头</option>
+            <option>荡秋千</option>
+            <option>萌化小幽灵</option>
+            <option>蓝鲸现世</option>
+            <option>蝴蝶蜜蜂环绕头顶开花</option>
+            <option>螃蟹走路</option>
+            <option>被吓一跳</option>
+            <option>被落叶淹没</option>
+            <option>被鼠标拖拽悬空反馈</option>
+            <option>装点圣诞树</option>
+            <option>讨糖南瓜灯</option>
+            <option>超大伸懒腰</option>
+            <option>踢毽子</option>
+            <option>轻快摇摆舞</option>
+            <option>轻快记录</option>
+            <option>骑木马</option>
+            <option>鲸鱼吐泡泡特效</option>
+          </select>
+          <button type="button" id="next" aria-label="下一个动作">下一段</button>
+        </div>
+        <div class="controls">
+          <div class="group">
+            <button type="button" id="playback">播放</button>
+            <button type="button" id="tone">切换浅色背景</button>
+          </div>
+          <a id="open-file" target="_blank" rel="noopener">打开当前 WebM 文件</a>
+        </div>
+      </div>
+    </article>
+  </main>
+  <script>
+    const action = document.querySelector('#action');
+    const player = document.querySelector('#player');
+    const openFile = document.querySelector('#open-file');
+    const message = document.querySelector('#message');
+    const playback = document.querySelector('#playback');
+    const stage = document.querySelector('#stage');
+    const tone = document.querySelector('#tone');
+
+    function play() {
+      player.play().catch(() => {
+        // A browser can require a user gesture before playback starts.
+      });
+    }
+    function selectAction() {
+      const name = action.value;
+      const path = '../../../assets/video-webm/战士/' + encodeURIComponent(name) + '.webm';
+      message.hidden = true;
+      openFile.href = path;
+      player.setAttribute('aria-label', name);
+      player.src = path;
+      play();
+    }
+    function step(offset) {
+      const count = action.options.length;
+      action.selectedIndex = (action.selectedIndex + offset + count) % count;
+      selectAction();
+    }
+    document.querySelector('#previous').addEventListener('click', () => step(-1));
+    document.querySelector('#next').addEventListener('click', () => step(1));
+    action.addEventListener('change', selectAction);
+    playback.addEventListener('click', () => {
+      if (player.paused) play();
+      else player.pause();
+    });
+    player.addEventListener('play', () => { playback.textContent = '暂停'; });
+    player.addEventListener('pause', () => { playback.textContent = '播放'; });
+    player.addEventListener('error', () => {
+      playback.textContent = '播放';
+      message.textContent = '无法播放「' + action.value + '」，请检查对应的 WebM 文件。';
+      message.hidden = false;
+    });
+    tone.addEventListener('click', () => {
+      const light = stage.dataset.tone === 'dark';
+      stage.dataset.tone = light ? 'light' : 'dark';
+      tone.textContent = light ? '切换深色背景' : '切换浅色背景';
+    });
+    selectAction();
+  </script>
+</body>
+</html>

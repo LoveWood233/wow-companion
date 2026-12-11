@@ -97,7 +97,7 @@ describe('read-only delivery checks', () => {
     value.python = { status: 'failed', code: 'python-missing', expected: '3.10+' }
     ipc.inspect.mockResolvedValue(value)
     await mount('zh-Hans')
-    await expect.element(page.getByTestId('delivery-python')).toHaveTextContent('添加到 PATH 选项')
+    await expect.element(page.getByTestId('delivery-python')).toHaveTextContent('请重新完整解压 Windows 发行包。开发模式需安装 Python 3.10 或更新版本并检查 PATH。')
     await page.getByTestId('delivery-python').screenshot({ path: 'wow-delivery-python-zh-dark.png' })
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth + 1)
   })

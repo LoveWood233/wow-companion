@@ -18,9 +18,13 @@ export function resolveFadeOnHoverInteraction(params: {
   clickThroughAvailable: boolean
   /** Whether Auto Hide is on. Drives the fade, never the blank-area click-through. */
   enabled: boolean
+  pointerHeld?: boolean
   transparentForFade: boolean
   transparentForPointer: boolean
 }) {
+  if (params.pointerHeld)
+    return { fadeStage: false, ignoreMouseEvents: false }
+
   const fadeStage = params.enabled
     && params.cursorInsideWindow
     && !params.transparentForFade

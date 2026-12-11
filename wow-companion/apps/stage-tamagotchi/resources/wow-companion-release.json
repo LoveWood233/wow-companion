@@ -1,12 +1,12 @@
 {
   "format": "wow-companion-release",
   "version": 1,
-  "releaseVersion": "2.28.0",
-  "appVersion": "0.12.0-beta.5",
-  "bridgeVersion": "2.26.0",
+  "releaseVersion": "2.29.3",
+  "appVersion": "2.29.3",
+  "bridgeVersion": "2.27.0",
   "addons": {
-    "retail": "2.26.0",
-    "forever": "1.22.0"
+    "retail": "2.27.0",
+    "forever": "1.23.0"
   },
   "python": {
     "minimum": "3.10",
@@ -15,8 +15,8 @@
   "files": [
     {
       "path": "wow-companion-addons/WoWMapCompanion/Calendar.lua",
-      "bytes": 6393,
-      "sha256": "1d2616ba4d04b0e4dd2ac2fa66e9b72e590aed83416cb5b0a559c952b8cd2693"
+      "bytes": 6262,
+      "sha256": "36f6795160c1c3607f7c2c793e2624244272edd1a9fb28115489527aaf3b5196"
     },
     {
       "path": "wow-companion-addons/WoWMapCompanion/CharacterArchive.lua",
@@ -70,8 +70,13 @@
     },
     {
       "path": "wow-companion-addons/WoWMapCompanion/ItemStorage.lua",
-      "bytes": 19936,
-      "sha256": "9bfd437479d96805d36e01ba93888dbb2e7ee5b5a1051050dfe402d4e6764d97"
+      "bytes": 19511,
+      "sha256": "4695e1fddb4aebbe432a414ddfdbb0cd6b93bdfff03ca51fbcb145aeb57165af"
+    },
+    {
+      "path": "wow-companion-addons/WoWMapCompanion/Journal.lua",
+      "bytes": 12840,
+      "sha256": "69bc7a8351f6ec3fe34c0a990d19b9ef4fa69e76a8a55222b4fb25276d1ada3f"
     },
     {
       "path": "wow-companion-addons/WoWMapCompanion/Localization.lua",
@@ -80,8 +85,8 @@
     },
     {
       "path": "wow-companion-addons/WoWMapCompanion/LowFrequency.lua",
-      "bytes": 11620,
-      "sha256": "e7e507cd8709adb658b069508da261905347f2bf213754408cd027add480c5ac"
+      "bytes": 11368,
+      "sha256": "43fb5527e04577b0eb85a0ad6059f7835f229ec5f26594f3febb7a0e8d3f0a03"
     },
     {
       "path": "wow-companion-addons/WoWMapCompanion/Money.lua",
@@ -94,9 +99,14 @@
       "sha256": "58dba0b03710b7753ce1c8f35a3277ff28a88e776394ebce9aa93a3615904b6d"
     },
     {
+      "path": "wow-companion-addons/WoWMapCompanion/PlayerPresence.lua",
+      "bytes": 1345,
+      "sha256": "a87cac8a0ee4f39b60ef18a6e6b2fa776a5bafa2fea7b908b9fc8dbf790df39e"
+    },
+    {
       "path": "wow-companion-addons/WoWMapCompanion/Protocol.lua",
-      "bytes": 10721,
-      "sha256": "87f2bffc24a2ed59b475577973f86f1a9437250565b165fc42634d88a6bd2b48"
+      "bytes": 11780,
+      "sha256": "cf24f669eb56edd5cc2eccf45f813e6fdedb334801fff9643a4916748a4d21ff"
     },
     {
       "path": "wow-companion-addons/WoWMapCompanion/Quests.lua",
@@ -115,8 +125,8 @@
     },
     {
       "path": "wow-companion-addons/WoWMapCompanion/Transfer.lua",
-      "bytes": 49829,
-      "sha256": "b03e85ef91aaf0fccde2fc84cddb65cfb05a5bf49d2a8682e10392c90b26a8e6"
+      "bytes": 49840,
+      "sha256": "8842986c14895796e31a0147dfbd9978c0e4109dceedd483863f8605042ee2d1"
     },
     {
       "path": "wow-companion-addons/WoWMapCompanion/WeaponSkills.lua",
@@ -125,18 +135,18 @@
     },
     {
       "path": "wow-companion-addons/WoWMapCompanion/WoWMapCompanion.lua",
-      "bytes": 25790,
-      "sha256": "3f1e2af348646b4e3dedfd1dfcf957911eaf13466da1d53eba46b7e34c692336"
+      "bytes": 27389,
+      "sha256": "c6040a4aafeb9c13b78d7af84823e93f8445c6faae348cdcb356cab6d418b119"
     },
     {
       "path": "wow-companion-addons/WoWMapCompanion/WoWMapCompanion.toc",
-      "bytes": 2071,
-      "sha256": "b38e228dd63c4b5c3e7a75de784ce7fb8cc64ee82e9d7cd6cbe9e0d17341585d"
+      "bytes": 2102,
+      "sha256": "3d295d94ffd46d06c59e1e80480ce41bdb7f5ea7d759a2048ba74678a54808d7"
     },
     {
       "path": "wow-companion-addons/WoWForeverCompanion/Calendar.lua",
-      "bytes": 6393,
-      "sha256": "1d2616ba4d04b0e4dd2ac2fa66e9b72e590aed83416cb5b0a559c952b8cd2693"
+      "bytes": 6262,
+      "sha256": "36f6795160c1c3607f7c2c793e2624244272edd1a9fb28115489527aaf3b5196"
     },
     {
       "path": "wow-companion-addons/WoWForeverCompanion/CharacterArchive.lua",
@@ -180,8 +190,8 @@
     },
     {
       "path": "wow-companion-addons/WoWForeverCompanion/ExplorationLevels.lua",
-      "bytes": 2533,
-      "sha256": "2f8bea89f8e584ee37333f3795b898026d35ce9b54e4e4a4dcff0fdf38634288"
+      "bytes": 2485,
+      "sha256": "5aeddd6d31148fc174268942e9497f9b86a363166cb4934fc456c8c9641991fe"
     },
     {
       "path": "wow-companion-addons/WoWForeverCompanion/ExplorationWarning.lua",
@@ -200,8 +210,18 @@
     },
     {
       "path": "wow-companion-addons/WoWForeverCompanion/ItemStorage.lua",
-      "bytes": 19936,
-      "sha256": "9bfd437479d96805d36e01ba93888dbb2e7ee5b5a1051050dfe402d4e6764d97"
+      "bytes": 19511,
+      "sha256": "4695e1fddb4aebbe432a414ddfdbb0cd6b93bdfff03ca51fbcb145aeb57165af"
+    },
+    {
+      "path": "wow-companion-addons/WoWForeverCompanion/Journal.lua",
+      "bytes": 12840,
+      "sha256": "69bc7a8351f6ec3fe34c0a990d19b9ef4fa69e76a8a55222b4fb25276d1ada3f"
+    },
+    {
+      "path": "wow-companion-addons/WoWForeverCompanion/JournalCompletion.lua",
+      "bytes": 2621,
+      "sha256": "db825a2602a8f34955a65ff2bc28e35062ea964bbe96b97d3d69d632fdbd9fab"
     },
     {
       "path": "wow-companion-addons/WoWForeverCompanion/Localization.lua",
@@ -210,8 +230,8 @@
     },
     {
       "path": "wow-companion-addons/WoWForeverCompanion/LowFrequency.lua",
-      "bytes": 11620,
-      "sha256": "e7e507cd8709adb658b069508da261905347f2bf213754408cd027add480c5ac"
+      "bytes": 11368,
+      "sha256": "43fb5527e04577b0eb85a0ad6059f7835f229ec5f26594f3febb7a0e8d3f0a03"
     },
     {
       "path": "wow-companion-addons/WoWForeverCompanion/Money.lua",
@@ -224,9 +244,14 @@
       "sha256": "58dba0b03710b7753ce1c8f35a3277ff28a88e776394ebce9aa93a3615904b6d"
     },
     {
+      "path": "wow-companion-addons/WoWForeverCompanion/PlayerPresence.lua",
+      "bytes": 1345,
+      "sha256": "a87cac8a0ee4f39b60ef18a6e6b2fa776a5bafa2fea7b908b9fc8dbf790df39e"
+    },
+    {
       "path": "wow-companion-addons/WoWForeverCompanion/Protocol.lua",
-      "bytes": 11905,
-      "sha256": "50d80f0ebeb8b9af92162c74f54c7e85bee924233ba262258dfa7b993587c9d4"
+      "bytes": 12750,
+      "sha256": "3d853b4beffe85f61dc67be6b5e9cf8d184e33b906aac59c945e8292368ccf89"
     },
     {
       "path": "wow-companion-addons/WoWForeverCompanion/Quests.lua",
@@ -245,8 +270,8 @@
     },
     {
       "path": "wow-companion-addons/WoWForeverCompanion/Transfer.lua",
-      "bytes": 50856,
-      "sha256": "e7dacf68af023c57d6f3c534eae6d695c4e29b67483c4a30dd679990f2d52d5c"
+      "bytes": 50867,
+      "sha256": "ca5d76dbe7ef3c4831810196f5a74be735bb39e68ff70478926ce3193583af50"
     },
     {
       "path": "wow-companion-addons/WoWForeverCompanion/WeaponSkills.lua",
@@ -255,23 +280,23 @@
     },
     {
       "path": "wow-companion-addons/WoWForeverCompanion/WoWForeverCompanion.lua",
-      "bytes": 30191,
-      "sha256": "daff83f0e24845d87a20df1bded52fba090bd7667b0c0130f40d5fe95fbd168a"
+      "bytes": 31245,
+      "sha256": "1e6678a8ad0859ce7159400778e5123ffb2f307017ad2da07c5e73684b105280"
     },
     {
       "path": "wow-companion-addons/WoWForeverCompanion/WoWForeverCompanion.toc",
-      "bytes": 2147,
-      "sha256": "b0cd8428e0853863413307eca4e415f436f171360480ea3136e25fcba90f589a"
+      "bytes": 2200,
+      "sha256": "84d1e45b21971a902d1ec2353bded026fe668c8731cbced24d3916c038eb2d37"
     },
     {
       "path": "wow-companion-addons/WoWForeverCompanion/WoWForeverCompanion_Camelot.toc",
-      "bytes": 2147,
-      "sha256": "b0cd8428e0853863413307eca4e415f436f171360480ea3136e25fcba90f589a"
+      "bytes": 2200,
+      "sha256": "84d1e45b21971a902d1ec2353bded026fe668c8731cbced24d3916c038eb2d37"
     },
     {
       "path": "wow-companion-bridge/server.py",
-      "bytes": 22710,
-      "sha256": "a0c055efd128724c2b3666b922994be1c3487f593e154287fa61b2725ebd732f"
+      "bytes": 22737,
+      "sha256": "e3941266812a0b5dad7ade9a1d0c855c9a200a82f8421710ce6850bf22742c81"
     },
     {
       "path": "wow-companion-bridge/capture.py",
@@ -295,13 +320,13 @@
     },
     {
       "path": "wow-companion-bridge/protocol.py",
-      "bytes": 65991,
-      "sha256": "6280df7b7f27b36d7ed8ea46dfbe252827648710617958cc3df41cf0c91c0f52"
+      "bytes": 68982,
+      "sha256": "12fda84ce3d517d573ade8d3f509cb3b760a3afcb5f72a312f18a559642b77f2"
     },
     {
       "path": "wow-companion-bridge/state.py",
-      "bytes": 90866,
-      "sha256": "46659fd051240366462eb2f0f5cd379671ec1aef412845f099d3b9b019a515aa"
+      "bytes": 91655,
+      "sha256": "4a5ef11c1ebe044afcd22a88c7ec3438609068f7a8e0d508879bd40cdc2dbd96"
     },
     {
       "path": "wow-companion-bridge/item_storage.py",

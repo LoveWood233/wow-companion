@@ -65,25 +65,29 @@ async function host(configured = false) {
   let surface: ReturnType<typeof useDshPetSpeech> | undefined
   const root = document.createElement('div')
   document.body.append(root)
+  const audio = useAudioContext(pinia).audioContext
   const app = createApp({
     setup() {
       useSettingsStageModel().setRuntimeEnabled(false)
       surface = useDshPetSpeech()
-      return () => h('div', [h('button', { onClick: () => void useAudioContext(pinia).audioContext.resume() }, 'Resume test audio'), h('p', surface?.caption.value)])
+      return () => h('div', [h('button', { onClick: () => void audio.resume().catch(() => {}) }, 'Resume test audio'), h('p', surface?.caption.value)])
     },
   })
-  app.use(pinia).use(PiniaColada).use(createI18n({ legacy: false, locale: 'en', messages: { en } })).mount(root)
-  if (!surface)
-    throw new Error('Speech host did not mount')
-  const audio = useAudioContext(pinia).audioContext
-  await page.getByRole('button', { name: 'Resume test audio' }).click()
-  await vi.waitFor(() => expect(audio.state).toBe('running'))
+  // A failed mount or suspended audio device must release this fixture before the next test mounts.
   cleanups.push(async () => {
     app.unmount()
     disposePinia(pinia)
     root.remove()
-    await audio.close()
+    if (audio.state !== 'closed')
+      await audio.close()
   })
+  app.use(pinia).use(PiniaColada).use(createI18n({ legacy: false, locale: 'en', messages: { en } })).mount(root)
+  if (!surface)
+    throw new Error('Speech host did not mount')
+  if (configured) {
+    await page.elementLocator(root).getByRole('button', { name: 'Resume test audio' }).click()
+    await expect.poll(() => audio.state, { timeout: 5000 }).toBe('running')
+  }
   const cards = useWowCompanionCardStore(pinia)
   await cards.initialize()
   if (configured) {

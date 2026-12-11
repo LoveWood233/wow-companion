@@ -1,6 +1,6 @@
 # 项目位置
 
-本仓库是“魔兽陪伴精灵”的唯一开发目录：`E:\PythonWorkspace\wow-companion`。
+以本文件所在目录为“魔兽陪伴精灵”的开发根目录。本机路径为 `I:\GameTools\wow-companion`。
 
 - 桌面源码和依赖位于 `wow-companion/`。
 - 游戏插件、桥接、数据中台、交付脚本和说明位于 `WOWAddons/`。

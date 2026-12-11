@@ -26,13 +26,16 @@ import { computed, nextTick, onMounted, ref, shallowRef, toRaw, useTemplateRef, 
 import { useI18n } from 'vue-i18n'
 
 import JournalToolCallBlock from './chat-tool-renderers/journal-tool-call-block.vue'
+import WowJournalSource from './chat-tool-renderers/wow-journal-source.vue'
 import ChatViewportLayout from './chat-viewport-layout.vue'
+import WowJournalChatDialog from './wow-journal-chat-dialog.vue'
 
 import { electronOpenSettings } from '../../shared/eventa'
 import { useHearingInputChannel } from '../composables/use-hearing-input-channel'
 import { computerUseToolReferences, useToolSelectionStore, widgetToolReferences } from '../stores/tools'
 import { COMPUTER_USE_READ_IMAGE_TOOL_NAME, COMPUTER_USE_TOOL_NAME } from '../stores/tools/builtin/computer-use'
 import { WEATHER_TOOL_NAME } from '../stores/tools/builtin/weather'
+import { journalExchange } from '../utils/wow-journal-chat'
 import { computerUseReadImageToolCallWidget } from './chat-tool-renderers/computer-use-read-image-tool-call-widget'
 import { computerUseToolCallWidget } from './chat-tool-renderers/computer-use/widget'
 import { weatherToolCallWidget } from './chat-tool-renderers/weather-tool-call-widget'
@@ -134,6 +137,7 @@ const TRAILING_NEWLINES_REGEX = /[\r\n]+$/
 type SendMode = 'enter' | 'ctrl-enter' | 'double-enter'
 const sendMode = useLocalStorage<SendMode>('ui/chat/settings/send-mode', 'enter')
 const toolCallRenderers = {
+  wow_character_journal: WowJournalSource,
   image_journal: JournalToolCallBlock,
   text_journal: JournalToolCallBlock,
 } satisfies ChatToolCallRendererRegistry
@@ -234,6 +238,30 @@ const historyMessages = computed(() => messages.value)
 const assistantLabel = computed(() => activeCard.value?.name?.trim() || undefined)
 const isActiveSessionSending = computed(() => activeTurns.value.some(turn => turn.sessionId === activeSessionId.value))
 const visibleStreamingMessage = streamingMessage
+
+const messageIndices = computed(() => new Map(messages.value.flatMap((message, index) => message.id ? [[message.id, index] as const] : [])))
+const journalSelection = shallowRef<{ sessionId: string, replyId: string }>()
+const journalPreview = computed(() => {
+  const selected = journalSelection.value
+  if (!selected || selected.sessionId !== activeSessionId.value)
+    return
+  const exchange = journalExchange(messages.value, messageIndices.value, selected.replyId)
+  if (exchange)
+    return { ...exchange, chatSessionId: selected.sessionId }
+})
+watch(activeSessionId, () => {
+  journalSelection.value = undefined
+})
+
+function journalActionLabel(message: ChatHistoryItem) {
+  if (message.id && journalExchange(messages.value, messageIndices.value, message.id))
+    return t('wow-companion.memory.chat-journal.action')
+}
+
+function openJournal(message: ChatHistoryItem) {
+  if (message.id)
+    journalSelection.value = { sessionId: activeSessionId.value, replyId: message.id }
+}
 
 async function handleDeleteMessage(payload: { message: ChatHistoryItem, index: number }) {
   const { index, message } = payload
@@ -403,6 +431,7 @@ const { t: translateCompanion } = useI18n({ useScope: 'global' })
       </div>
       <ChatHistory
         :messages="historyMessages"
+        :save-exchange-label="journalActionLabel"
         :assistant-label="assistantLabel"
         :sending="isActiveSessionSending"
         :streaming-message="visibleStreamingMessage"
@@ -413,6 +442,7 @@ const { t: translateCompanion } = useI18n({ useScope: 'global' })
         :scrollbar="props.floating ? 'hover' : 'scroll'"
         :passive="props.passive"
         :expired-before="props.expiredBefore"
+        @save-exchange="openJournal"
         @delete-message="handleDeleteMessage"
         @reply-message="handleReplyMessage"
         @retry-message="handleRetryMessage($event.index)"
@@ -618,6 +648,7 @@ const { t: translateCompanion } = useI18n({ useScope: 'global' })
   </ChatViewportLayout>
 
   <!-- Shared Preview Modal -->
+  <WowJournalChatDialog v-if="journalPreview" :key="journalSelection?.replyId" :exchange="journalPreview" @close="journalSelection = undefined" />
   <JournalPreviewModal />
 </template>
 

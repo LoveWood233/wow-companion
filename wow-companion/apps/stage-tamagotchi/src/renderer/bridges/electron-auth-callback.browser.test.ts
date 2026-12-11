@@ -3,9 +3,10 @@ import type { ElectronAuthStatus } from '../../shared/eventa'
 import { createContext, defineInvokeHandler } from '@moeru/eventa'
 import { useAuthStore } from '@wow-companion/stage-ui/stores/auth'
 import { createPinia, disposePinia, setActivePinia } from 'pinia'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { electronAuthCallback, electronAuthComplete, electronAuthGetStatus, electronAuthStatus } from '../../shared/eventa'
+import { i18n } from '../modules/i18n'
 import { useAuthStatusStore } from '../stores/auth-status'
 import { initializeElectronAuthCallbackBridge } from './electron-auth-callback'
 
@@ -27,6 +28,7 @@ beforeEach(() => {
   reports = []
   boundary.context = createContext<unknown, { raw?: unknown }>()
   boundary.session.mockReset()
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ flux: 0, capacitorPercent: null, capacitorRechargesAt: null, fallbackToFlux: false }))
   defineInvokeHandler(boundary.context, electronAuthGetStatus, () => undefined)
   defineInvokeHandler(boundary.context, electronAuthComplete, (report) => {
     reports.push(report)
@@ -34,6 +36,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   disposePinia(pinia)
+  vi.restoreAllMocks()
   localStorage.clear()
 })
 
@@ -53,14 +56,19 @@ describe('electron auth callback bridge', () => {
     expect(useAuthStore().isAuthenticated).toBe(true)
   })
 
-  it('reports an error when token exchange succeeds but session confirmation returns false', async () => {
+  it.each([['en', 'Could not confirm your session. Please sign in again.'], ['zh-Hans', '未能确认登录会话，请重新登录。']] as const)('reports a localized session-confirmation failure in %s', async (locale, expected) => {
     // ROOT CAUSE:
     // completeSignIn returns false on a missing session. The callback bridge
     // previously ignored that result and had no visible completion feedback.
+    const previous = i18n.global.locale.value
+    i18n.global.locale.value = locale
+    onTestFinished(() => {
+      i18n.global.locale.value = previous
+    })
     boundary.session.mockResolvedValue(null)
     initializeElectronAuthCallbackBridge()
     boundary.context!.emit(electronAuthCallback, tokens)
-    await expect.poll(() => reports[0]?.error).toContain('Could not confirm')
+    await expect.poll(() => reports[0]?.error).toBe(expected)
     expect(useAuthStore().isAuthenticated).toBe(false)
   })
 

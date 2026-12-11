@@ -13,16 +13,19 @@ import { errorMessageFrom } from '@moeru/std'
 import { app } from 'electron'
 import { maxLength, minLength, nullable, object, parse, pipe, string } from 'valibot'
 
+import { wowAgreementChange, wowAgreementRead } from '../../../shared/eventa/wow-agreements'
 import { wowCompanionDemo, wowCompanionGet, wowCompanionReconnect, wowCompanionSetAccountName, wowCompanionSetCapture, wowCompanionSetSettings } from '../../../shared/eventa/wow-companion'
 import { wowItemStorageClear, wowItemStorageQuery } from '../../../shared/eventa/wow-companion-item-storage'
-import { wowMemoryActivate, wowMemoryClaimNotice, wowMemoryClear, wowMemoryCleared, wowMemoryCollect, wowMemoryCollectEquipment, wowMemoryEdit, wowMemoryExpireGoals, wowMemoryForget, wowMemoryGet, wowMemoryGetCapacity, wowMemoryRemember, wowMemorySetLimit, wowMemorySuppress } from '../../../shared/eventa/wow-companion-memory'
+import { wowJournalCheckRecall, wowJournalGetComment, wowJournalGetRecall, wowJournalListCharacters, wowJournalMarkRecall, wowJournalReadPage, wowJournalSaveComment, wowJournalSetRecallEnabled, wowMemoryActivate, wowMemoryClaimNotice, wowMemoryClear, wowMemoryCleared, wowMemoryCollect, wowMemoryCollectEquipment, wowMemoryEdit, wowMemoryExpireGoals, wowMemoryForget, wowMemoryGet, wowMemoryGetCapacity, wowMemoryJournalCharacters, wowMemoryRemember, wowMemorySelectChat, wowMemorySetLimit, wowMemorySuppress } from '../../../shared/eventa/wow-companion-memory'
+import { wowJournalSetAnnotation } from '../../../shared/eventa/wow-journal-annotation'
+import { wowJournalClaimMilestone, wowJournalQuery, wowJournalResolve } from '../../../shared/eventa/wow-journal-question'
 import { wowMacroImport } from '../../../shared/eventa/wow-macro-import'
 import { wowSetupEnvironment } from '../../../shared/eventa/wow-setup'
 import { captureSchema, defaultSettings, demoSchema, gameProfiles, gameVersionSchema, settingsSchema } from '../../../shared/wow-companion'
 import { companionError } from '../../../shared/wow-companion-errors'
 import { accountNameSchema } from '../../../shared/wow-companion-gold'
 import { itemStorageQuerySchema } from '../../../shared/wow-companion-item-storage'
-import { claimMemoryNoticeSchema, collectEquipmentMemorySchema, collectMemorySchema, editMemorySchema, expireSessionGoalsSchema, memoryEntryActionSchema, memoryScopeSchema, rememberMemorySchema, setMemoryLimitSchema, suggestedMemoryGrowthRules, suppressMemorySchema } from '../../../shared/wow-companion-memory'
+import { claimMemoryNoticeSchema, collectEquipmentMemorySchema, collectMemorySchema, editMemorySchema, expireSessionGoalsSchema, memoryEntryActionSchema, memoryScopeSchema, rememberMemorySchema, selectJournalChatSchema, setMemoryLimitSchema, suppressMemorySchema } from '../../../shared/wow-companion-memory'
 import { macroImportSchema } from '../../../shared/wow-macro-import'
 import { onAppBeforeQuit } from '../../libs/bootkit/lifecycle'
 import { createConfig } from '../../libs/electron/persistence'
@@ -105,11 +108,22 @@ class CompanionProfile {
       equipmentComparisons: this.equipmentComparisons.read(),
       equipmentLoadouts: this.equipmentLoadouts.read(),
       itemStorage: this.items.read(this.game),
+      affinityMilestone: this.memories.pendingMilestone(this.game),
     }
   }
 
   start() {
     void this.poll()
+  }
+
+  async journalCharacterNames() {
+    await this.levelHistory.load()
+    return this.levelHistory.characterNames().map(({ account, guid, name, realm, lastSeen }) => ({
+      character: { game: this.game, account, guid },
+      name,
+      realm,
+      updatedAt: lastSeen,
+    }))
   }
 
   inspectEnvironment() {
@@ -256,13 +270,16 @@ class CompanionProfile {
  * IPC validates the game key before it selects a fixed profile. Requests cannot select files, executables, or network addresses.
  */
 export function setupWowCompanion(context: ReturnType<typeof createContext>['context']) {
-  const memories = new CompanionMemoryRepository(join(app.getPath('userData'), 'wow-companion-memory-v1.json'), { growth: suggestedMemoryGrowthRules })
+  const memories = new CompanionMemoryRepository(join(app.getPath('userData'), 'wow-companion-memory-v1.json'))
   const items = new CompanionItemStorage(join(app.getPath('userData'), 'wow-companion-items.sqlite'))
   const profiles = {
     retail: new CompanionProfile('retail', memories, items),
     forever: new CompanionProfile('forever', memories, items),
   }
   const disposers = [
+    defineInvokeHandler(context, wowJournalQuery, input => memories.searchJournal(input)),
+    defineInvokeHandler(context, wowJournalResolve, input => memories.journalAnchor(input)),
+    defineInvokeHandler(context, wowJournalClaimMilestone, input => memories.claimMilestone(input)),
     defineInvokeHandler(context, wowItemStorageClear, async () => {
       await items.clear()
     }),
@@ -286,6 +303,28 @@ export function setupWowCompanion(context: ReturnType<typeof createContext>['con
       await memories.load()
       return memories.readCapacity(scope)
     }),
+    defineInvokeHandler(context, wowAgreementRead, input => memories.readAgreements(input)),
+    defineInvokeHandler(context, wowAgreementChange, input => memories.changeAgreement(input)),
+    defineInvokeHandler(context, wowMemoryJournalCharacters, () => memories.journalCharacters()),
+    defineInvokeHandler(context, wowJournalListCharacters, async () => {
+      const [retail, forever] = await Promise.all([profiles.retail.journalCharacterNames(), profiles.forever.journalCharacterNames(), memories.load()])
+      return memories.listJournalCharacters([...retail, ...forever])
+    }),
+    defineInvokeHandler(context, wowJournalReadPage, async (input) => {
+      await memories.load()
+      return memories.readJournal(input)
+    }),
+    defineInvokeHandler(context, wowJournalGetComment, async (input) => {
+      await memories.load()
+      return memories.getJournalComment(input)
+    }),
+    defineInvokeHandler(context, wowJournalSaveComment, input => memories.saveJournalComment(input)),
+    defineInvokeHandler(context, wowJournalSetAnnotation, input => memories.setJournalAnnotation(input)),
+    defineInvokeHandler(context, wowJournalGetRecall, input => memories.getJournalRecall(input)),
+    defineInvokeHandler(context, wowJournalCheckRecall, input => memories.checkJournalRecall(input)),
+    defineInvokeHandler(context, wowJournalMarkRecall, input => memories.markJournalRecall(input)),
+    defineInvokeHandler(context, wowJournalSetRecallEnabled, input => memories.setJournalRecallEnabled(input)),
+    defineInvokeHandler(context, wowMemorySelectChat, input => memories.selectChat(parse(selectJournalChatSchema, input))),
     defineInvokeHandler(context, wowMemoryClaimNotice, input => memories.claimNotice(parse(claimMemoryNoticeSchema, input))),
     defineInvokeHandler(context, wowMemoryActivate, input => memories.setActivePersona(parse(object({ personaId: nullable(pipe(string(), minLength(1), maxLength(160))) }), input).personaId)),
     defineInvokeHandler(context, wowMemoryRemember, async (input) => {

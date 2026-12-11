@@ -484,7 +484,63 @@ chatter:
   regular-scene-inherit: '分単位。0 は上記の基本間隔を使用します。それ以外は 2～30 を選択します。戦闘終了回数の条件も適用されます。'
   scene-description: '観測した屋外やインスタンスの頻度を使用します。不明な場所とPvPでは基本頻度を使用します。通常の雑談は戦闘中も実時間で数え続け、スクリーンショットは独立して計時します。'
 
+event-preferences:
+  short-level_up: '{player}、レベル{level}になったね。'
+  short-death: 'そばにいるよ、{player}。'
+  short-revive: 'おかえり、{player}。'
+  equip: '{name}。{reason} 装備変更はゲーム内で確認できます。'
+  title: 'イベントへの反応と静かな時間'
+  scope: '適用先'
+  current: '選択中のキャラクター'
+  all: 'すべてのキャラクター'
+  level: 'レベルアップ'
+  death: '死亡と復活'
+  equipment: '装備入手'
+  promotion: '親密度の上昇'
+  inherit: '既定値を使う'
+  voice: '音声と吹き出し'
+  caption: '吹き出しのみ'
+  silent: '静かに記録'
+  paused: '自発的な会話は一時停止中'
+  active: '自発的な会話が可能'
+  half-hour: '30分間静かにする'
+  this-login: '今回のログイン中は静かにする'
+  resume: '会話を再開'
+journal:
+  milestone-line: '{name}、絆がレベル{level}になったね。これからも一緒に歩いていこう。'
+  allow-recall: '相棒が雑談でこの出来事を話題にすることを許可する'
+  recall-save-error: '設定を保存できませんでした。もう一度お試しください。'
+  refresh: '日誌を更新'
+  loading: '日誌を読み込み中…'
+  title: 'キャラクター日誌'
+  description: '相棒と過ごした日々を、日付ごとに振り返れます。'
+  day: '日付'
+  unknown-character: '名前のないキャラクター'
+  empty-characters: '日誌はまだ空です。ゲームのキャラクターを接続すると、相棒が一緒に過ごした出来事を書き留めます。'
+  empty-day: 'この日の記録はありません。'
+  error: '日誌を読み込めませんでした。もう一度お試しください。'
+  more: 'この日の前の記録を見る'
+  worn-gear: 'この冒険で着け替えた装備'
+  companion: '相棒'
+  headings:
+    level: 'レベルアップ'
+    location: '初めての土地'
+    equipped-upgrade: 'より良い装備に交換'
+    outdoor-death: 'フィールドでの戦死'
+    party: 'ダンジョン初クリア'
+    raid: 'レイドの記録'
+    selected-chat: '残しておきたい会話'
+    promotion: '絆の節目'
 memory:
+  chat-journal:
+    action: 'キャラクターの日記に記録'
+    preview: 'この抜粋を選択したキャラクターの日記に保存します。'
+    unavailable: 'キャラクターでログインして精霊を接続し、もう一度この操作を開いてください。'
+    failed: '日記の読み込みまたは保存に失敗しました。ゲームとの接続を確認して再度お試しください。'
+    bound: 'この会話は別のキャラクターの日記に記録済みです。'
+    saved: 'キャラクターの日記に記録しました。'
+    duplicate: 'この会話は日記に記録済みです。'
+    close: '閉じる'
   title: 記憶と関係
   description: コンパニオンの記憶、共に過ごした冒険、関係の進展を管理します。
   card: コンパニオン：{name}
@@ -511,16 +567,16 @@ memory:
     full: '長期記憶の容量がいっぱいです。忘れる記憶を選ぶか、上限を増やしてから新しい好みやコレクションを保存してください。'
     context-notice: 'うぅ、{name}……一度に思い浮かべられることは少ないけれど、あなたのことはできる限り全部覚えていたいの。今回思い出せなかった記憶も、この端末に大切に保存してあるよ。'
     capacity-notice: '手放すのは寂しいね、{name}……これからの物語を覚えて一緒に歩むには、あなたとの記憶を少し忘れなくちゃ。でも、まだ何も消していないよ。整理する記憶を選んでも、容量を増やして残してもいいんだよ。'
+  affinity:
+    character: 'ゲームキャラクター'
+    current: 'ログイン中のキャラクター'
+    level: '好感度レベル {level} / 6'
+    progress: 'この段階での交流 {count} / {required} 回'
+    gate: '昇級にはキャラクターレベル {level} も必要です。昇級すると交流回数はゼロに戻ります。'
+    maximum: '好感度は最高レベルです。'
+    empty: 'ゲームにログインするか、一覧からキャラクターを選んでください。'
   relationship:
     title: 二人の関係
-    points: 絆ポイント：{points}
-    progress: 絆ポイント {points} / {maximum}
-    rules: 見届けたレベルアップで{level}ポイント、初めて共に訪れたマップで{location}ポイントを得ます。1日の上限は{maximum}です。オフラインでも減りません。
-    stages:
-      '0': 初対面
-      '1': 顔なじみ
-      '2': 信頼
-      '3': 以心伝心
   diary:
     title: 今日の冒険日記
     description: 今日見届けたレベルアップと訪問先を、追加のモデル要求なしでローカルに整理します。
@@ -541,7 +597,7 @@ memory:
     forget: 忘れる
     confirm-forget: 忘れることを確認
   forget:
-    description: 忘れると、この記憶を削除します。獲得済みの絆ポイントは減りません。
+    description: この記憶を削除します。キャラクターの好感度の進行状況は保持されます。
   edit:
     label: 記憶の文章
     immutable: 編集で変わるのはあなたの文章だけです。記録済みのゲームの事実は変わりません。

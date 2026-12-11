@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import { cwd } from 'node:process'
 
 import vue from '@vitejs/plugin-vue'
@@ -7,13 +8,18 @@ import VueRouter from 'vue-router/vite'
 
 import { playwright } from '@vitest/browser-playwright'
 import { DownloadLive2DSDK } from '@wow-companion/unplugin-live2d-sdk'
-import { loadEnv, normalizePath } from 'vite'
+import { loadEnv, normalizePath, searchForWorkspaceRoot } from 'vite'
 import { defineConfig } from 'vitest/config'
 
 import unoConfig from './uno.config'
 
 export default defineConfig({
   root: import.meta.dirname,
+  server: {
+    fs: {
+      allow: [searchForWorkspaceRoot(import.meta.dirname), resolve(import.meta.dirname, '../../../assets/video-webm')],
+    },
+  },
   plugins: [
     Info(),
     vue(),

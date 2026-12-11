@@ -27,6 +27,7 @@ const props = withDefaults(defineProps<{
   message: ChatAssistantMessage & { id?: string }
   label: string
   replyTarget?: ChatHistoryReplyPayload
+  saveExchangeLabel?: string
   canReply?: boolean
   scrollContainer?: HTMLElement | null
   showPlaceholder?: boolean
@@ -50,6 +51,7 @@ const props = withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{
+  (e: 'saveExchange'): void
   (e: 'copy'): void
   (e: 'delete'): void
   (e: 'reply'): void
@@ -139,10 +141,12 @@ const copyText = computed(() => getChatHistoryItemCopyText(props.message as Chat
   <div :class="['flex font-cute ph-no-capture', containerClass]">
     <ChatActionMenu
       :copy-text="copyText"
+      :save-exchange-label="saveExchangeLabel"
       :can-reply="canReply"
       :can-delete="!showPlaceholder"
       :press-feedback-enabled="variant === 'mobile'"
       :scroll-container="scrollContainer"
+      @save-exchange="emit('saveExchange')"
       @copy="emit('copy')"
       @delete="emit('delete')"
       @reply="emit('reply')"
@@ -198,6 +202,11 @@ const copyText = computed(() => getChatHistoryItemCopyText(props.message as Chat
             </div>
           </div>
           <ResponseCitations v-if="message.citations?.length" :citations="message.citations" />
+          <component
+            :is="props.toolCallRenderers.wow_character_journal"
+            v-if="message.proactive?.journalSource && props.toolCallRenderers.wow_character_journal"
+            :result="{ entries: [message.proactive.journalSource] }"
+          />
           <div v-if="!resolvedSlices.length && showLoader" :class="['i-eos-icons:three-dots-loading']" />
         </div>
       </template>

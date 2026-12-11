@@ -701,6 +701,7 @@ describe('createChatOrchestratorRuntime', () => {
     const providerMessages = conversationToChatMessages(harness.stream.mock.calls[0]![2])
     const providerUserMessage = providerMessages?.at(-1)
 
+    expect(harness.sessionMessages['session-1']?.at(-1)).toMatchObject({ role: 'assistant', sourceUserMessageId: 'user-id' })
     expect(storedUserMessage).toMatchObject({
       role: 'user',
       content: 'My follow-up',

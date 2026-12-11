@@ -18,6 +18,7 @@ import { useFeatureFlagsStore } from '@wow-companion/stage-ui/stores/feature-fla
 import { useOnboardingStore } from '@wow-companion/stage-ui/stores/onboarding'
 import { useSettings } from '@wow-companion/stage-ui/stores/settings'
 import { useVoiceStore } from '@wow-companion/stage-ui/stores/voice'
+import { useVoiceMessagesStore } from '@wow-companion/stage-ui/stores/voice-messages'
 import { storeToRefs } from 'pinia'
 import { ContextMenuContent, ContextMenuItem, ContextMenuPortal, ContextMenuRoot, ContextMenuTrigger } from 'reka-ui'
 import { computed, nextTick, onMounted, onScopeDispose, ref, shallowRef, toRef, watch } from 'vue'
@@ -33,14 +34,16 @@ import ControlsIsland from '../components/stage-islands/controls-island/index.vu
 import ResourceStatusIsland from '../components/stage-islands/resource-status-island/index.vue'
 import SpeechCaptionBubble from '../components/stage-islands/speech-caption-bubble.vue'
 
-import { defaultFullscreenSurface, electronAppIsWayland, electronFullscreenExit, electronFullscreenSetMode, electronMainWindowEnterFullscreen, electronMainWindowGetFullscreenState, electronMainWindowSetFullscreenBounds, electronOpenChat, electronOpenInlay, electronOpenOnboarding, electronOpenSettings, electronStartDraggingWindow } from '../../shared/eventa'
+import { defaultFullscreenSurface, electronAppIsWayland, electronFullscreenExit, electronFullscreenSetMode, electronMainWindowEnterFullscreen, electronMainWindowGetFullscreenState, electronMainWindowSetFullscreenBounds, electronOpenChat, electronOpenInlay, electronOpenOnboarding, electronOpenSettings } from '../../shared/eventa'
 import { fullscreenHostPages, fullscreenSurfaceOf } from '../components/fullscreen/surfaces'
 import { useDshPetSpeech } from '../composables/use-dsh-pet-speech'
 import { useFullscreenHost } from '../composables/use-fullscreen-host'
 import { provideFullscreenLayout } from '../composables/use-fullscreen-layout'
 import { usePushToTalkShortcut } from '../composables/use-push-to-talk-shortcut'
 import { stageOpaqueAttribute } from '../composables/use-stage-painted-mask'
+import { useWowClassPet } from '../composables/use-wow-class-pet'
 import { useWowGuideStartup } from '../composables/use-wow-guide-startup'
+import { useWowPetActivity } from '../composables/use-wow-pet-activity'
 import { useControlsIslandStore } from '../stores/controls-island'
 import { useDshPetStore } from '../stores/dsh-pet'
 import { useFullscreenStore } from '../stores/fullscreen'
@@ -60,6 +63,12 @@ const widgetStageRef = ref<InstanceType<typeof DshPetStage>>()
 const speechCaption = ref('')
 const wowCompanion = useWowCompanionStore()
 const { equipmentPrompt, chatterCaption } = storeToRefs(wowCompanion)
+const currentPetPlayer = computed(() => {
+  const player = wowCompanion.currentPlayer
+  return player ? wowCompanion.profiles[player.game].state : undefined
+})
+useWowClassPet(currentPetPlayer)
+const petGameActivity = useWowPetActivity(currentPetPlayer)
 // Prompt text owns this surface until it closes. Discard its ordinary speech captions to prevent a stale return.
 watch(equipmentPrompt, () => speechCaption.value = '', { flush: 'sync' })
 function handleSpeechCaption(text: string) {
@@ -73,7 +82,6 @@ const stageMounted = computed(() => componentStateStage.value === 'mounted')
 // A stage that fails to render never reaches `mounted`, so the loading overlay would
 // keep covering the error surface. The error event ends the wait instead.
 const stageError = shallowRef<Error>()
-const isLoading = computed(() => !stageMounted.value && !stageError.value)
 
 const isIgnoringMouseEvents = ref(false)
 const shouldFadeOnCursorWithin = ref(false)
@@ -95,6 +103,7 @@ const isTransparentByPixelsExact = computed(() => isPetCanvasTransparent(stageCa
 const settingsStore = useSettings()
 const { alwaysOnTop } = storeToRefs(settingsStore)
 const pet = useDshPetStore()
+const isLoading = computed(() => !stageMounted.value && !stageError.value && !pet.failed && (!pet.initialized || !!pet.pack))
 const petSpeech = useDshPetSpeech()
 watch(petSpeech.caption, handleSpeechCaption)
 const petMenuOpen = ref(false)
@@ -102,14 +111,19 @@ const petSleeping = ref(false)
 const petFacing = ref<'left' | 'right'>('left')
 const petAnimation = ref<string>()
 const openPetChat = useElectronEventaInvoke(electronOpenChat)
-const startPetDrag = useElectronEventaInvoke(electronStartDraggingWindow)
+const grabbedWindowSize = shallowRef<{ width: number, height: number }>()
+const setWindowBounds = useElectronEventaInvoke(electron.window.setBounds)
 onMounted(() => void pet.initialize())
-watch(() => pet.pack.id, () => {
+watch(() => pet.pack?.id, () => {
+  stageError.value = undefined
+  componentStateStage.value = 'pending'
   petSleeping.value = false
   petAnimation.value = undefined
 })
 function playRandomPetAction() {
   petSleeping.value = false
+  if (!pet.pack)
+    return
   const actions = pet.pack.animations.categories
     .filter(category => !category.noMirror || petFacing.value === 'left')
     .flatMap(category => category.actions)
@@ -197,6 +211,18 @@ const controlsOverlayActive = computed(() => petMenuOpen.value || controlsIsland
 
 const fullscreen = useFullscreenStore()
 const { phase: fullscreenPhase, active: fullscreenActive } = storeToRefs(fullscreen)
+function holdPetPointer(held: boolean) {
+  grabbedWindowSize.value = held ? { width: window.outerWidth, height: window.outerHeight } : undefined
+}
+
+function movePetWindow(event: PointerEvent, grab: { x: number, y: number }) {
+  if (fullscreenActive.value || !grabbedWindowSize.value)
+    return
+  const x = Math.round(event.screenX - grab.x)
+  const y = Math.round(event.screenY - grab.y)
+  void setWindowBounds([{ x, y, ...grabbedWindowSize.value }]).catch(error => console.warn('[Pet drag] Failed to move window:', errorMessageFrom(error)))
+}
+
 const router = useRouter()
 useFullscreenHost()
 const enterFullscreenWindow = useElectronEventaInvoke(electronMainWindowEnterFullscreen)
@@ -520,6 +546,7 @@ function handleFadeOnHoverInteractionChange() {
       // Removal: reliable Wayland cursor reporting or Linux `forward` support.
       clickThroughAvailable: !isWayland.value,
       enabled: fadeOnHoverEnabled.value,
+      pointerHeld: !!grabbedWindowSize.value,
       transparentForFade: isTransparent.value,
       transparentForPointer: isTransparentForMouseEvents.value,
     })
@@ -531,12 +558,15 @@ function handleFadeOnHoverInteractionChange() {
 }
 
 watch(
-  [outsideHearingStatus, outsideAuthStatus, isOutside, isOutsideFor250Ms, isPointerOverStageCanvas, isAroundWindowBorder, isAroundWindowBorderFor250Ms, isOutsideWindow, isTransparent, isTransparentForMouseEvents, controlsOverlayActive, fadeOnHoverEnabled, alwaysOnTop, stagePaused, isWayland, fullscreenActive, stageError],
+  [outsideHearingStatus, outsideAuthStatus, isOutside, isOutsideFor250Ms, isPointerOverStageCanvas, isAroundWindowBorder, isAroundWindowBorderFor250Ms, isOutsideWindow, isTransparent, isTransparentForMouseEvents, controlsOverlayActive, fadeOnHoverEnabled, alwaysOnTop, stagePaused, isWayland, fullscreenActive, stageError, grabbedWindowSize],
   handleFadeOnHoverInteractionChange,
   { immediate: true },
 )
 
 const voice = useVoiceStore()
+const voiceMessages = useVoiceMessagesStore()
+const petInteractionActive = computed(() => voiceMessages.isRecording || voice.activeTurns.length > 0
+  || (voice.state != null && voice.state.phase !== 'settled'))
 const toolSelection = useToolSelectionStore()
 // Spoken turns start in this window. They use the tools that the chat window composer grants.
 onScopeDispose(voice.connectTools(() => toolSelection.requestTools))
@@ -615,29 +645,31 @@ const { t: translateCompanion } = useI18n({ useScope: 'global' })
         <div v-show="!fullscreenActive">
           <ResourceStatusIsland />
         </div>
-        <ContextMenuRoot v-model:open="petMenuOpen">
+        <ContextMenuRoot v-if="pet.pack" v-model:open="petMenuOpen">
           <ContextMenuTrigger as-child>
             <DshPetStage
               ref="widgetStageRef"
               v-model:state="componentStateStage"
               v-model:sleeping="petSleeping" v-model:facing="petFacing"
-              h-full
-              w-full
-              flex-1
+              :class="['h-full w-full flex-1']"
               :pack="pet.pack"
+              random-when-idle
+              :interaction-active="petInteractionActive"
               :speaking="petSpeech.speaking.value"
               :thinking="petSpeech.thinking.value"
               :emotion="petSpeech.emotion.value"
+              :game-activity="petGameActivity"
               :animation="petAnimation"
               :scale="pet.scale"
               :paused="stagePaused"
               @error="handleStageRenderError"
               @reset="handleStageReset"
-              @drag-start="startPetDrag().catch(() => {}).finally(() => widgetStageRef?.endDrag())"
+              @pointer-held="holdPetPointer"
+              @drag-move="movePetWindow"
             />
           </ContextMenuTrigger>
           <ContextMenuPortal>
-            <ContextMenuContent :class="['z-9999 min-w-40 rounded-xl border p-1 shadow-lg', 'border-neutral-200 bg-white text-neutral-900 dark:border-neutral-700 dark:bg-neutral-900 dark:text-white']">
+            <ContextMenuContent :collision-padding="4" :class="['z-9999 max-h-[calc(100dvh-0.5rem)] min-w-40 overflow-y-auto overscroll-contain rounded-xl border p-1 shadow-lg', 'border-neutral-200 bg-white text-neutral-900 dark:border-neutral-700 dark:bg-neutral-900 dark:text-white']">
               <ContextMenuItem :disabled="!pet.pack.animations.sleep?.length" :class="['cursor-pointer rounded-lg px-3 py-2 outline-none data-[highlighted]:bg-primary-100 dark:data-[highlighted]:bg-primary-900 data-[disabled]:opacity-40']" @select="petSleeping = !petSleeping">
                 {{ translateCompanion(petSleeping ? 'dsh-pet.wake' : 'dsh-pet.sleep') }}
               </ContextMenuItem>
@@ -650,14 +682,17 @@ const { t: translateCompanion } = useI18n({ useScope: 'global' })
               <ContextMenuItem :class="['cursor-pointer rounded-lg px-3 py-2 outline-none data-[highlighted]:bg-primary-100 dark:data-[highlighted]:bg-primary-900']" @select="openPetChat()">
                 {{ translateCompanion('dsh-pet.chat') }}
               </ContextMenuItem>
+              <ContextMenuItem :class="['cursor-pointer rounded-lg px-3 py-2 outline-none data-[highlighted]:bg-primary-100 dark:data-[highlighted]:bg-primary-900']" @select="openSettings({ route: '/settings/wow-journal' })">
+                {{ translateCompanion('wow-companion.journal.title') }}
+              </ContextMenuItem>
               <ContextMenuItem :class="['cursor-pointer rounded-lg px-3 py-2 outline-none data-[highlighted]:bg-primary-100 dark:data-[highlighted]:bg-primary-900']" @select="openSettings({ route: '/settings/models' })">
                 {{ translateCompanion('dsh-pet.settings') }}
               </ContextMenuItem>
             </ContextMenuContent>
           </ContextMenuPortal>
         </ContextMenuRoot>
-        <div v-if="stageError" role="alert" :class="['absolute left-4 right-4 top-12 z-50 rounded-xl border border-red-300 bg-white/95 p-4 text-sm dark:bg-neutral-900/95']">
-          <p>{{ translateCompanion('dsh-pet.preview-error') }}</p>
+        <div v-if="stageError || pet.failed || (pet.initialized && !pet.pack)" role="alert" :class="['absolute left-4 right-4 top-12 z-50 rounded-xl border border-red-300 bg-white/95 p-4 text-sm dark:bg-neutral-900/95']">
+          <p>{{ translateCompanion(pet.pack || pet.failed ? 'dsh-pet.preview-error' : 'dsh-pet.missing') }}</p>
           <button type="button" :class="['mt-2 rounded-lg bg-primary-100 px-3 py-2 dark:bg-primary-900']" @click="openSettings({ route: '/settings/models' })">
             {{ translateCompanion('dsh-pet.settings') }}
           </button>
@@ -671,8 +706,10 @@ const { t: translateCompanion } = useI18n({ useScope: 'global' })
             <ControlsIsland
               ref="controlsIslandRef"
               :cursor-away="cursorAwayFromWindow"
+              :native-move="isWayland || !stageMounted || !!stageError"
               :[stageOpaqueAttribute]="true"
               @interaction-change="controlsIslandInteractionActive = $event"
+              @move-handle-press="widgetStageRef?.beginWindowDrag($event)"
             />
           </ControlsIslandRoot>
         </div>

@@ -5,7 +5,7 @@ local Protocol = {}
 ns.Protocol = Protocol
 -- Camelot's given name and surname each allow 12 characters, separated by a space.
 Protocol.MAX_NAME_BYTES = 12 * 4 * 2 + 1
-local keys = { "v", "session", "loginId", "combatEnds", "seq", "tick", "guid", "name", "realm", "level", "class", "faction", "race", "spec", "map", "instanceType", "instanceID", "px", "py", "zone", "combat", "dead", "online", "account", "moneyEpoch", "copper", "earned", "spent" }
+local keys = { "v", "session", "loginId", "combatEnds", "seq", "tick", "guid", "name", "realm", "level", "class", "faction", "race", "spec", "map", "instanceType", "instanceID", "px", "py", "zone", "combat", "dead", "online", "account", "moneyEpoch", "copper", "earned", "spent", "afk", "campfire" }
 local limits = { session = 40, guid = 48, name = Protocol.MAX_NAME_BYTES, realm = 48, class = 20, zone = 96 }
 
 local function Public(value)
@@ -94,6 +94,7 @@ function Protocol.JSON(snapshot, omitPosition)
         else encoded = "null" end
         if (includeScene or (key ~= "instanceType" and key ~= "instanceID"))
             and (includeLogin or (key ~= "loginId" and key ~= "combatEnds"))
+            and ((key ~= "afk" and key ~= "campfire") or (Public(snapshot.online) == true and kind == "boolean"))
             and (not omitPosition or (key ~= "px" and key ~= "py")) then
             items[#items + 1] = Escape(key) .. ":" .. encoded
         end
@@ -162,7 +163,15 @@ function Protocol.Snapshot(snapshot)
         or clean.map ~= clean.map or clean.map < 1 or clean.map > 10000000 or clean.map ~= math.floor(clean.map) then
         clean.px, clean.py = nil, nil
     end
+    for _, key in ipairs({ "afk", "campfire" }) do
+        if clean.online ~= true or type(clean[key]) ~= "boolean" then clean[key] = nil end
+    end
     local payload = Protocol.JSON(clean)
+    -- Presence also travels in every pulse and cannot displace the full login identity.
+    if #payload > 504 and (clean.afk ~= nil or clean.campfire ~= nil) then
+        clean.afk, clean.campfire = nil, nil
+        payload = Protocol.JSON(clean)
+    end
     -- Preserve the full character name ahead of other display labels and optional observations.
     for _, key in ipairs({ "zone", "realm" }) do
         while #payload > 504 and #clean[key] > 0 do
@@ -210,6 +219,12 @@ function Protocol.EncodePulse(snapshot, position, health, warning)
         .. ',"on":' .. tostring(snapshot.online) .. ',"c":' .. tostring(snapshot.combat)
         .. ',"d":' .. tostring(snapshot.dead)
     if snapshot.lowFrequency then payload = payload .. ',"lf":true' end
+    if Public(snapshot.online) == true then
+        for _, field in ipairs({ { "afk", "a" }, { "campfire", "f" } }) do
+            local value = Public(snapshot[field[1]])
+            if type(value) == "boolean" then payload = payload .. ',"' .. field[2] .. '":' .. tostring(value) end
+        end
+    end
     if health then
         payload = payload .. ',"h":{"id":' .. health.id .. ',"percent":' .. health.percent .. '}'
     end

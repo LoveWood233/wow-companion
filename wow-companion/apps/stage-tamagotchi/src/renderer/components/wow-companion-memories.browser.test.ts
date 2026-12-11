@@ -46,7 +46,8 @@ function fixture(): CompanionMemoryState {
       entry('location', { character, characterName: 'Archer', kind: 'experience', source: 'game-live', text: '', fact: { kind: 'location', map: 1, zone: 'Silvermoon', instanceType: 'none' }, suppressed: true }),
       entry('goal', { character, characterName: 'Archer', kind: 'session-goal', gameSessionId: 'login-1', text: 'Travel to the next town.', expired: true }),
     ],
-    relationship: { personaId: 'ranger', points: 60, stage: 1, visitedLocations: [], updatedAt: Date.now() },
+    personaId: 'ranger',
+    relationship: { character, level: 2, interactions: 60, characterLevel: 71, updatedAt: Date.now() },
     storageError: null,
   }
 }
@@ -73,12 +74,13 @@ async function mount(locale = 'en', state = fixture()) {
 }
 
 describe('companion memory and relationship management', () => {
-  it('shows four relationship stages and a local diary containing only witnessed facts', async () => {
+  it('shows character affinity progress, the character level gate and a diary of witnessed facts', async () => {
     await mount()
     await expect.element(page.getByRole('progressbar', { name: 'Your relationship' })).toHaveAttribute('aria-valuenow', '60')
     const relationship = page.getByRole('region', { name: 'Your relationship' })
-    for (const stage of ['Acquainted', 'Familiar', 'Trusted', 'In sync'])
-      await expect.element(relationship.getByText(stage, { exact: false }).first()).toBeVisible()
+    await expect.element(relationship.getByText('Affinity level 2 of 6')).toBeVisible()
+    await expect.element(relationship.getByText('Interactions this level: 60 / 75')).toBeVisible()
+    await expect.element(relationship.getByText('Also requires character level 20.', { exact: false })).toBeVisible()
     const diary = page.getByRole('region', { name: 'Today\'s adventure diary' })
     await expect.element(diary.getByText('Level 70 → 71', { exact: true })).toBeVisible()
     await expect.element(diary.getByText('Visited Silvermoon', { exact: true })).toBeVisible()
@@ -207,7 +209,7 @@ describe('companion memory and relationship management', () => {
     const { screen, actions } = await mount('en', state)
     const input = page.getByRole('spinbutton', { name: 'Long-term memory limit' })
     await input.fill('5000')
-    const next: CompanionMemoryState = { entries: [], relationship: { ...state.relationship, personaId: 'mage' }, capacity: { used: 0, limit: 2000, full: false }, storageError: null }
+    const next: CompanionMemoryState = { entries: [], personaId: 'mage', relationship: null, capacity: { used: 0, limit: 2000, full: false }, storageError: null }
     await screen.rerender({ personaId: 'mage', personaName: 'Mage', state: next })
     await expect.element(input).toHaveValue(2000)
     await input.fill('100')

@@ -43,3 +43,14 @@ WOWAddons/tmp/
 
 # Interrupted original download
 WOW_COMPANION-WoW/
+
+# Local legacy checkout and unaccepted animation exports
+/airi/
+/dafeiyu-classic-motion-*-CANDIDATE-NOT-ACCEPTED/
+/dafeiyu-classic-motion-*-CANDIDATE-NOT-ACCEPTED.zip
+
+# New animation deliveries are published from assets/video-webm/
+/assets/video-webp/
+/assets/video/**/*.mp4
+/assets/经验总结/**/*.mp4
+/WOWAddons/reports/webp-preview-*/

@@ -8,7 +8,7 @@ import { Button, DoubleCheckButton, Input, Progress, SettingsCard, Textarea } fr
 import { computed, onScopeDispose, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { memoryCapacityDefaults, suggestedMemoryGrowthRules } from '../../shared/wow-companion-memory'
+import { affinityRequirement, memoryCapacityDefaults } from '../../shared/wow-companion-memory'
 
 type MemoryActions = Pick<ReturnType<typeof useWowCompanionMemoriesStore>, 'refresh' | 'remember' | 'edit' | 'collect' | 'suppress' | 'forget' | 'setLimit'>
 
@@ -32,14 +32,13 @@ const limitDraft = ref<number>()
 const pending = ref(false)
 const actionFailed = ref<'' | 'storage' | 'capacity'>('')
 let generation = 0
-const entries = computed(() => props.state?.relationship.personaId === props.personaId
-  ? props.state.entries.filter(entry => entry.personaId === props.personaId).toSorted((left, right) => right.occurredAt - left.occurredAt)
+const entries = computed(() => props.state?.personaId === props.personaId
+  ? props.state.entries.filter(entry => entry.personaId === props.personaId && (!entry.character || props.state?.relationship)).toSorted((left, right) => right.occurredAt - left.occurredAt)
   : [])
-const points = computed(() => props.state?.relationship.personaId === props.personaId ? props.state.relationship.points : 0)
-const stage = computed(() => props.state?.relationship.personaId === props.personaId ? props.state.relationship.stage : 0)
-const maximum = suggestedMemoryGrowthRules.stageThresholds[3]
+const affinity = computed(() => props.state?.personaId === props.personaId ? props.state.relationship : null)
+const requirement = computed(() => affinity.value ? affinityRequirement(affinity.value.level) : null)
 const disabled = computed(() => pending.value || props.loading)
-const capacity = computed(() => props.state?.relationship.personaId === props.personaId ? props.state.capacity : undefined)
+const capacity = computed(() => props.state?.personaId === props.personaId ? props.state.capacity : undefined)
 const validLimit = computed(() => typeof limitDraft.value === 'number' && Number.isInteger(limitDraft.value)
   && limitDraft.value >= memoryCapacityDefaults.minimum && limitDraft.value <= memoryCapacityDefaults.maximum)
 const diary = computed(() => entries.value.filter(entry => entry.source === 'game-live'
@@ -165,23 +164,23 @@ onScopeDispose(() => {
           <h2 :class="['text-lg font-semibold']">
             {{ t(`${key}.relationship.title`) }}
           </h2>
-          <span :class="['rounded-full px-3 py-1 text-sm font-medium', 'bg-primary-100 text-primary-800 dark:bg-primary-900/60 dark:text-primary-200']">
-            {{ t(`${key}.relationship.stages.${stage}`) }}
+          <span v-if="affinity" :class="['rounded-full px-3 py-1 text-sm font-medium', 'bg-primary-100 text-primary-800 dark:bg-primary-900/60 dark:text-primary-200']">
+            {{ t(`${key}.affinity.level`, { level: affinity.level }) }}
           </span>
         </div>
-        <p :class="['text-sm tabular-nums']">
-          {{ t(`${key}.relationship.points`, { points }) }}
-        </p>
-        <div role="progressbar" :aria-label="t(`${key}.relationship.title`)" :aria-valuemin="0" :aria-valuemax="maximum" :aria-valuenow="Math.min(points, maximum)" :aria-valuetext="t(`${key}.relationship.progress`, { points, maximum })">
-          <Progress :progress="Math.min(100, points / maximum * 100)" />
-        </div>
-        <ol :class="['grid grid-cols-2 gap-2 text-xs sm:grid-cols-4']">
-          <li v-for="(threshold, index) in suggestedMemoryGrowthRules.stageThresholds" :key="index" :class="['rounded-lg px-2 py-2', index <= stage ? 'bg-primary-50 text-primary-800 dark:bg-primary-950/40 dark:text-primary-200' : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400']">
-            {{ t(`${key}.relationship.stages.${index}`) }} · {{ threshold }}
-          </li>
-        </ol>
-        <p :class="['text-xs text-neutral-500 dark:text-neutral-400']">
-          {{ t(`${key}.relationship.rules`, { level: suggestedMemoryGrowthRules.levelPoints, location: suggestedMemoryGrowthRules.firstLocationPoints, maximum: suggestedMemoryGrowthRules.dailyMaximum }) }}
+        <template v-if="affinity && requirement">
+          <p :class="['text-sm tabular-nums']">
+            {{ t(`${key}.affinity.progress`, { count: affinity.interactions, required: requirement.interactions }) }}
+          </p>
+          <div role="progressbar" :aria-label="t(`${key}.relationship.title`)" :aria-valuemin="0" :aria-valuemax="requirement.interactions" :aria-valuenow="Math.min(affinity.interactions, requirement.interactions)">
+            <Progress :progress="Math.min(100, affinity.interactions / requirement.interactions * 100)" />
+          </div>
+          <p :class="['text-xs text-neutral-500 dark:text-neutral-400']">
+            {{ t(`${key}.affinity.gate`, { level: requirement.characterLevel }) }}
+          </p>
+        </template>
+        <p v-else-if="state" :class="['text-sm text-neutral-500 dark:text-neutral-400']">
+          {{ t(`${key}.affinity.${affinity ? 'maximum' : 'empty'}`) }}
         </p>
       </section>
     </SettingsCard>

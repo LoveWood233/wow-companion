@@ -14,14 +14,10 @@ const percentage = ref(100)
 const previewError = ref(false)
 const scale = computed(() => percentage.value / 100)
 watch(() => pet.scale, value => percentage.value = Math.round(value * 100), { immediate: true })
-watch(() => pet.pack.id, () => previewError.value = false)
-
-function select(selectedId: string) {
-  return pet.configure({ selectedId, scale: pet.scale })
-}
+watch(() => pet.pack?.baseUrl, () => previewError.value = false)
 
 function saveScale() {
-  return pet.configure({ selectedId: pet.pack.id, scale: scale.value })
+  return pet.configure({ scale: scale.value })
 }
 
 onMounted(() => pet.initialize())
@@ -38,6 +34,7 @@ onMounted(() => pet.initialize())
       </h2>
       <div :class="['relative h-72 min-w-0 overflow-hidden rounded-2xl bg-neutral-100/70 dark:bg-neutral-800/50']">
         <DshPetStage
+          v-if="pet.pack"
           :pack="pet.pack"
           :scale="scale"
           :class="['h-full w-full']"
@@ -45,6 +42,8 @@ onMounted(() => pet.initialize())
           @error="previewError = true"
         />
       </div>
+      <p v-if="pet.pack" :class="['text-sm']">{{ pet.pack.name }} · {{ pet.pack.files.length }} {{ tn('animations') }}</p>
+      <p v-else-if="pet.initialized" role="status">{{ tn('missing') }}</p>
       <p v-if="previewError" role="alert" :class="['text-sm text-red-600 dark:text-red-400']">
         {{ tn('preview-error') }}
       </p>
@@ -53,36 +52,6 @@ onMounted(() => pet.initialize())
         <Button :disabled="pet.busy" @click="saveScale">
           {{ tn('save') }}
         </Button>
-      </div>
-    </SettingsCard>
-    <SettingsCard>
-      <div :class="['flex flex-wrap items-center justify-between gap-3']">
-        <h2 :class="['text-lg font-semibold']">
-          {{ tn('packs') }}
-        </h2>
-        <Button :disabled="pet.busy" @click="pet.importPack">
-          {{ tn('import') }}
-        </Button>
-      </div>
-      <p :class="['text-sm leading-relaxed text-neutral-600 dark:text-neutral-300']">
-        {{ tn('import-hint') }}
-      </p>
-      <div :class="['grid min-w-0 gap-3 sm:grid-cols-2']">
-        <button
-          v-for="pack in pet.state.packs"
-          :key="pack.id"
-          type="button"
-          :disabled="pet.busy"
-          :aria-pressed="pack.id === pet.pack.id"
-          :class="['min-w-0 flex items-center justify-between gap-3 border-2 rounded-xl p-4 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary-400', pack.id === pet.pack.id ? 'border-primary-400 bg-primary-50 dark:bg-primary-950/30' : 'border-neutral-200 dark:border-neutral-700']"
-          @click="select(pack.id)"
-        >
-          <span :class="['min-w-0 break-words']">
-            <span :class="['block font-medium']">{{ pack.name }}</span>
-            <span :class="['mt-1 block text-xs text-neutral-500 dark:text-neutral-400']">{{ pack.files.length }} {{ tn('animations') }}</span>
-          </span>
-          <span v-if="pack.id === pet.pack.id" :class="['shrink-0 text-xs text-primary-600 dark:text-primary-300']">{{ tn('selected') }}</span>
-        </button>
       </div>
       <p v-if="pet.failed" role="alert" :class="['text-sm text-red-600 dark:text-red-400']">
         {{ tn('operation-error') }}

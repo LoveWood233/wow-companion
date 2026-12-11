@@ -41,7 +41,8 @@ vi.mock('@wow-companion/electron-vueuse', async importOriginal => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
-  localStorage.removeItem('wow-companion/setup/retail/directory')
+  // Start each onboarding scenario with an unconfigured, disposable browser profile.
+  localStorage.clear()
   mocks.inspect.mockResolvedValue(setupInspection())
   mocks.environment.mockResolvedValue(setupEnvironment())
   mocks.state.mockResolvedValue(setupState())

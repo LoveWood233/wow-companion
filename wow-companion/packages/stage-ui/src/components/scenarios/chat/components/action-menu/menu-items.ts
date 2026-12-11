@@ -1,7 +1,7 @@
 /**
  * Represents supported chat message action identifiers.
  */
-export type ChatActionMenuAction = 'reply' | 'copy' | 'retry' | 'delete'
+export type ChatActionMenuAction = 'reply' | 'copy' | 'saveExchange' | 'retry' | 'delete'
 
 /**
  * Represents one visible action in a chat message action menu.
@@ -57,6 +57,7 @@ export function createChatActionMenuItems(options: {
   canCopy: boolean
   canRetry: boolean
   canDelete: boolean
+  saveExchangeLabel?: string
   retryLabel?: string
   replyLabel: string
 }): ChatActionMenuItem[] {
@@ -74,6 +75,9 @@ export function createChatActionMenuItems(options: {
           label: 'Copy',
           icon: 'i-solar:copy-bold',
         }
+      : null,
+    options.saveExchangeLabel
+      ? { action: 'saveExchange', label: options.saveExchangeLabel, icon: 'i-solar:notebook-bookmark-linear' }
       : null,
     options.canRetry
       ? {

@@ -181,6 +181,11 @@ export class RegularChatterClock {
     return snapshot
   }
 
+  /** A milestone may recall a favorite only when the ordinary clock also permits it. */
+  canShareOpportunity(now: number) {
+    return this.identity !== '' && this.stableSince !== undefined && now - this.stableSince >= 10_000 && now >= this.nextAt
+  }
+
   /** Generation can take time. Delivery starts the next full real-time interval. */
   delivered(now: number, intervalMinutes: number) {
     this.nextAt = now + normalizeRegularInteractionMinutes(intervalMinutes) * 60_000

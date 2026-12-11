@@ -487,7 +487,63 @@ chatter:
   regular-scene-inherit: '分鐘：0 表示沿用上方基本間隔，其餘可選 2～30。普通閒聊仍需達到脫戰次數。'
   scene-description: '按實際觀測的野外、副本、團隊或場景戰役使用對應頻率，未知場景及戰場沿用基本頻率。普通閒聊按現實時間累計，戰鬥不重置；截圖閒聊獨立計時。'
 
+event-preferences:
+  short-level_up: '{player}，升到{level}級了。'
+  short-death: '{player}，我在。'
+  short-revive: '{player}，歡迎回來。'
+  equip: '{name}。{reason} 可在遊戲內確認換裝。'
+  title: '事件回應與暫時安靜'
+  scope: '適用範圍'
+  current: '所選角色'
+  all: '所有角色'
+  level: '角色升級'
+  death: '陣亡與復活'
+  equipment: '取得裝備'
+  promotion: '好感晉級'
+  inherit: '沿用預設'
+  voice: '語音與氣泡'
+  caption: '僅氣泡'
+  silent: '安靜記錄'
+  paused: '主動陪伴已暫停'
+  active: '主動陪伴正常'
+  half-hour: '安靜 30 分鐘'
+  this-login: '此次登入安靜'
+  resume: '恢復陪伴'
+journal:
+  milestone-line: '{name}，一路走到好感 {level} 級了。往後的路，我也想和你一起走。'
+  allow-recall: '允許精靈在閒聊中提起這件事'
+  recall-save-error: '設定未儲存，請再試一次。'
+  refresh: '重新整理手記'
+  loading: '正在讀取手記…'
+  title: '角色手記'
+  description: '按日期回顧你和精靈一起經歷的事。'
+  day: '記錄日期'
+  unknown-character: '未命名角色'
+  empty-characters: '還沒有角色手記。連接遊戲角色後，精靈就會記下你們的經歷。'
+  empty-day: '這一天還沒有手記。'
+  error: '暫時無法讀取手記，請再試一次。'
+  more: '查看當天更早的記錄'
+  worn-gear: '這趟換上的裝備'
+  companion: '陪伴精靈'
+  headings:
+    level: '角色升級'
+    location: '初訪新地圖'
+    equipped-upgrade: '換上更好的裝備'
+    outdoor-death: '野外陣亡'
+    party: '首次通關五人副本'
+    raid: '團隊副本'
+    selected-chat: '珍藏的一段對話'
+    promotion: '好感階段紀念'
 memory:
+  chat-journal:
+    action: '記入角色手記'
+    preview: '以下對話摘錄將存入所選角色的手記。'
+    unavailable: '請先登入角色並連接精靈，再重新開啟此操作。'
+    failed: '手記讀取或儲存失敗，請檢查遊戲連線後再試。'
+    bound: '這段對話已記入另一個角色的手記。'
+    saved: '已記入角色手記。'
+    duplicate: '手記內已有這段對話。'
+    close: '關閉'
   title: 記憶與關係
   description: 管理陪伴精靈的記憶、共同冒險與關係成長。
   card: 陪伴精靈：{name}
@@ -514,16 +570,16 @@ memory:
     full: '長期記憶容量已滿。請選擇忘記部分記憶，或提高上限後，再儲存新的偏好或收藏。'
     context-notice: '唔，{name}……我的記憶一次能容納關於你的事很有限，但我會盡可能記住關於你的一切。這次沒能想起的記憶，仍好好儲存在本機。'
     capacity-notice: '有些捨不得呢，{name}……我得忘記一些關於你的記憶，才能記下新的故事、繼續陪伴你。我還沒有刪除任何記憶，你可以選擇整理，也可以擴充容量，讓這些回憶留下來。'
+  affinity:
+    character: '遊戲角色'
+    current: '目前登入角色'
+    level: '好感等級 {level} / 6'
+    progress: '本階段互動 {count} / {required} 次'
+    gate: '晉級還需角色達到 {level} 級。好感升級後，互動次數從零開始。'
+    maximum: '已達到最高好感等級。'
+    empty: '登入遊戲角色，或從清單選擇已記錄的角色。'
   relationship:
     title: 你們的關係
-    points: 羈絆點數：{points}
-    progress: 羈絆點數 {points} / {maximum}
-    rules: 親眼見證升級增加{level}點，首次共同造訪地圖增加{location}點。每日上限{maximum}點，離線不扣點。
-    stages:
-      '0': 初識
-      '1': 熟悉
-      '2': 信賴
-      '3': 默契
   diary:
     title: 今日冒險日記
     description: 在本機整理今天親眼見證的升級與地圖造訪，不額外請求模型。
@@ -544,7 +600,7 @@ memory:
     forget: 忘記
     confirm-forget: 確認忘記
   forget:
-    description: 忘記會刪除這條記憶，但不會扣除已獲得的羈絆點數。
+    description: 忘記會刪除這條記憶。角色保留已獲得的好感進度。
   edit:
     label: 你的記憶文字
     immutable: 編輯只會改變你輸入的文字，已記錄的遊戲事實不變。

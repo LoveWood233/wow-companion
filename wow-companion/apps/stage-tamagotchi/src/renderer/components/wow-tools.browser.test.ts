@@ -27,6 +27,7 @@ const sources = import.meta.glob('../pages/settings/wow-*.vue', { query: '?raw',
 
 async function mountTools(locale = 'en') {
   invoke.mockReset()
+  localStorage.removeItem('wow-companion/guide/outcome-v1')
   const opened = vi.fn()
   const routes: RouteRecordRaw[] = Object.entries(sources).map(([path, source]) => {
     if (typeof source !== 'string')

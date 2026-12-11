@@ -1,38 +1,65 @@
-import type { ClaimMemoryNotice, CollectEquipmentMemory, CollectMemory, CompanionMemoryArchive, CompanionMemoryEntry, CompanionMemoryState, EditMemory, ExpireSessionGoals, MemoryCapacity, MemoryCharacter, MemoryEntryAction, MemoryGrowthRules, MemoryObservation, MemoryScope, RememberMemory, SetMemoryLimit, SuppressMemory } from '../../../shared/wow-companion-memory'
+import type { AgreementCommand, AgreementResult } from '../../../shared/wow-agreements'
+import type { BridgeStatus, Snapshot } from '../../../shared/wow-companion'
+import type { JournalObservation } from '../../../shared/wow-companion-journal'
+import type { JournalCommentRequest, JournalPageRequest, JournalReaderCharacter, JournalSaveComment } from '../../../shared/wow-companion-journal-reader'
+import type { JournalRecallScope, JournalRecallSetting, JournalRecallTicket } from '../../../shared/wow-companion-journal-recall'
+import type { AffinityLevel, CharacterAffinity, CharacterAffinityArchive, ClaimMemoryNotice, CollectEquipmentMemory, CollectMemory, CompanionMemoryArchive, CompanionMemoryEntry, CompanionMemoryState, EditMemory, ExpireSessionGoals, JournalAnnotation, JournalAnnotationChange, MemoryCapacity, MemoryCharacter, MemoryEntryAction, MemoryObservation, MemoryScope, MilestoneNotice, RememberMemory, SelectJournalChat, SetMemoryLimit, SuppressMemory } from '../../../shared/wow-companion-memory'
+import type { JournalQuery } from '../../../shared/wow-journal-question'
+import type { JournalRecallScene } from './wow-journal-recall'
 
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
 import { errorMessageFrom } from '@moeru/std'
-import { check, integer, maxValue, minValue, number, parse, pipe, safeParse, strictObject, tuple } from 'valibot'
+import { parse, safeParse } from 'valibot'
 
+import { agreementCommandSchema } from '../../../shared/wow-agreements'
 import { snapshotSchema } from '../../../shared/wow-companion'
-import { claimMemoryNoticeSchema, collectEquipmentMemorySchema, collectMemorySchema, companionMemoryArchiveSchema, companionMemoryEntrySchema, editMemorySchema, expireSessionGoalsSchema, memoryCapacityDefaults, memoryCharacterSchema, memoryEntryActionSchema, memoryScopeSchema, rememberMemorySchema, setMemoryLimitSchema, suggestedMemoryGrowthRules, suppressMemorySchema } from '../../../shared/wow-companion-memory'
+import { matchingArchiveRecord } from '../../../shared/wow-companion-character-archive'
+import { journalCommentRequestSchema, journalPageRequestSchema, journalSaveCommentSchema } from '../../../shared/wow-companion-journal-reader'
+import { journalRecallScopeSchema, journalRecallSettingSchema, journalRecallTicketSchema } from '../../../shared/wow-companion-journal-recall'
+import { affinityRequirement, claimMemoryNoticeSchema, collectEquipmentMemorySchema, collectMemorySchema, companionMemoryArchiveSchema, companionMemoryEntrySchema, editMemorySchema, emptyJournalAnnotation, expireSessionGoalsSchema, journalAnnotationChangeSchema, memoryCapacityDefaults, memoryCharacterSchema, memoryEntryActionSchema, memoryScopeSchema, milestoneNoticeSchema, rememberMemorySchema, selectJournalChatSchema, setMemoryLimitSchema, suppressMemorySchema } from '../../../shared/wow-companion-memory'
+import { journalQuerySchema, journalReferenceSchema } from '../../../shared/wow-journal-question'
+import { changeAgreement, observeAgreements } from './wow-agreements'
+import { queryJournal, resolveJournalAnchor } from './wow-journal-question'
+import { journalEntryRevision, localDay, readJournalPage } from './wow-journal-reader'
+import { chooseJournalRecall, observeRecallScene, recallBlockedByCard, supportsJournalRecall } from './wow-journal-recall'
 
-const score = pipe(number(), integer(), minValue(0), maxValue(Number.MAX_SAFE_INTEGER))
-const growthSchema = pipe(strictObject({
-  levelPoints: score,
-  firstLocationPoints: score,
-  dailyMaximum: score,
-  stageThresholds: tuple([score, score, score, score]),
-}), check(value => value.stageThresholds[0] === 0 && value.stageThresholds.every((threshold, index, all) => index === 0 || threshold > all[index - 1]!), 'Invalid relationship stages'))
+type JournalNode = CharacterAffinityArchive['nodes'][number]
+type Witness = Omit<JournalNode, 'stage'> & { name: string, characterLevel: number }
+
+function initialAffinity(character: MemoryCharacter): CharacterAffinity {
+  return { character, level: 1, interactions: 0, characterLevel: 0, updatedAt: 0 }
+}
 
 function hash(parts: readonly unknown[]) {
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex')
+}
+
+function outingWitness(character: MemoryCharacter, name: string, entry: JournalObservation): Witness {
+  const common = { name, occurredAt: entry.at * 1000, characterLevel: entry.level }
+  const updatedAt = entry.updatedAt * 1000
+  if (entry.kind === 'outdoor-death') {
+    return {
+      ...common,
+      sourceId: hash([entry.kind, character, entry.day, entry.map]),
+      fact: { kind: entry.kind, map: entry.map, zone: entry.zone, day: entry.day, deaths: entry.deaths, updatedAt },
+    }
+  }
+  return {
+    ...common,
+    sourceId: hash([entry.kind, character, entry.instanceType, entry.instanceID, ...(entry.instanceType === 'raid' ? [entry.id] : [])]),
+    fact: { kind: entry.kind, runId: entry.id, instanceID: entry.instanceID, instanceType: entry.instanceType, difficultyID: entry.difficultyID, zone: entry.zone, deaths: entry.deaths, completed: entry.completed, equipment: entry.equipment, updatedAt },
+  }
 }
 
 function sameCharacter(left: MemoryCharacter, right: MemoryCharacter) {
   return left.game === right.game && left.account === right.account && left.guid === right.guid
 }
 
-function localDay(now: number) {
-  const date = new Date(now)
-  return `${date.getFullYear().toString().padStart(4, '0')}-${(date.getMonth() + 1).toString().padStart(2, '0')}-${date.getDate().toString().padStart(2, '0')}`
-}
-
 /**
- * One main-process owner serializes mutations and atomically saves facts, rewards, and deletion receipts.
+ * One main-process owner serializes mutations and atomically saves facts, journal nodes, promotions, and deletion receipts.
  * Device cursors are global. Only the active companion receives new witnessed facts, never copies of past device history.
  * Corrupt storage blocks writes. Cursor-only checkpoints save periodically, while owner edits and memories save immediately.
  */
@@ -48,12 +75,14 @@ export class CompanionMemoryRepository {
   private queue: Promise<void> = Promise.resolve()
   private lastSavedAt = 0
   private mutationEpoch = 0
+  private recallPolicyEpoch = 0
   private readonly observedCharacters = new Set<string>()
-  private readonly growth: MemoryGrowthRules | undefined
+  private readonly recallScenes = new Map<MemoryCharacter['game'], JournalRecallScene>()
+  // Final pre-display checks issue short-lived delivery proofs. A scene change does not undo already displayed text.
+  private readonly recallProofs = new Map<string, { ticket: string, expiresAt: number, scene: string, loginId: string, row: CharacterAffinityArchive, deliveredAt?: number }>()
+  private readonly online = new Map<MemoryCharacter['game'], { character: MemoryCharacter, name: string, realm: string, seenAt: number, level: number, map: number, zone: string }>()
 
-  constructor(private readonly filePath: string, options: { growth?: MemoryGrowthRules } = {}) {
-    this.growth = options.growth ? parse(growthSchema, options.growth) : undefined
-  }
+  constructor(private readonly filePath: string) {}
 
   /** Loads once. Call before exposing a management snapshot or starting device observations. */
   load() {
@@ -65,6 +94,8 @@ export class CompanionMemoryRepository {
   setActivePersona(personaId: string | null) {
     return this.enqueue(async () => {
       await this.load()
+      if (this.activePersona !== personaId)
+        this.recallScenes.clear()
       this.activePersona = personaId === null ? null : parse(memoryScopeSchema, { personaId }).personaId
     })
   }
@@ -74,21 +105,298 @@ export class CompanionMemoryRepository {
     const scope = parse(memoryScopeSchema, input)
     const entries = this.archive.entries.filter(entry => entry.personaId === scope.personaId
       && (!scope.character || entry.character === null || sameCharacter(entry.character, scope.character)))
-    const relationship = this.archive.relationships.find(entry => entry.personaId === scope.personaId)
-      ?? { personaId: scope.personaId, points: 0, visitedLocations: [], updatedAt: 0 }
-    const thresholds = this.growth?.stageThresholds ?? suggestedMemoryGrowthRules.stageThresholds
-    let stage: 0 | 1 | 2 | 3 = 0
-    for (const candidate of [1, 2, 3] as const) {
-      if (relationship.points >= thresholds[candidate])
-        stage = candidate
-    }
+    const relationship = scope.character ? this.readAffinity(scope.character) : null
     const now = Date.now()
-    return { entries: structuredClone(entries).map(entry => entry.expiresAt !== null && entry.expiresAt <= now ? { ...entry, expired: true } : entry), relationship: { ...structuredClone(relationship), stage }, storageError: this.storageError, capacity: this.capacity(scope.personaId) }
+    const completedAgreements = relationship && this.archive.affinities?.find(row => sameCharacter(row.character, relationship.character))?.agreements?.flatMap(row =>
+      row.status === 'completed' && row.target && row.mapId && row.updatedAt <= now && now - row.updatedAt < 86_400_000
+        ? [{ id: row.id, title: row.title, target: row.target, mapId: row.mapId, at: row.updatedAt }]
+        : [])
+    return { personaId: scope.personaId, entries: structuredClone(entries).map(entry => entry.expiresAt !== null && entry.expiresAt <= now ? { ...entry, expired: true } : entry), relationship, storageError: this.storageError, capacity: this.capacity(scope.personaId), ...(completedAgreements?.length ? { completedAgreements } : {}) }
   }
 
   /** Polling admission status never serializes remembered text or complete equipment records. */
   readCapacity(input: Pick<MemoryScope, 'personaId'>): MemoryCapacity {
     return this.capacity(parse(memoryScopeSchema, input).personaId)
+  }
+
+  journalCharacters() {
+    const now = Date.now()
+    return [...this.online.values()].filter(owner => Math.abs(now - owner.seenAt) <= 5000).map(({ character, name, realm }) => ({ character: { ...character }, name, realm }))
+  }
+
+  /** Current names survive offline browsing. Existing level archives supply labels for older journals. */
+  listJournalCharacters(known: Omit<JournalReaderCharacter, 'online'>[] = []): JournalReaderCharacter[] {
+    if (this.blocked)
+      throw new Error('memory-storage-blocked')
+    const online = this.journalCharacters()
+    return (this.archive.affinities ?? []).map((row) => {
+      const live = online.find(item => sameCharacter(item.character, row.character))
+      const history = known.find(item => sameCharacter(item.character, row.character))
+      const name = live?.name || row.profile?.name || history?.name || this.archive.entries.findLast(item =>
+        item.characterName && item.character && sameCharacter(item.character, row.character))?.characterName || ''
+      return {
+        character: { ...row.character },
+        name,
+        realm: live?.realm || row.profile?.realm || history?.realm || '',
+        online: !!live,
+        updatedAt: Math.max(row.updatedAt, history?.updatedAt ?? 0),
+      }
+    }).sort((a, b) => Number(b.online) - Number(a.online) || b.updatedAt - a.updatedAt || a.name.localeCompare(b.name))
+  }
+
+  readAgreements(input: MemoryCharacter) {
+    const character = parse(memoryCharacterSchema, input)
+    return this.enqueue(async () => {
+      await this.load()
+      if (this.blocked)
+        throw new Error('memory-storage-blocked')
+      return structuredClone(this.archive.affinities?.find(item => sameCharacter(item.character, character))?.agreements ?? [])
+    })
+  }
+
+  changeAgreement(input: { character: MemoryCharacter, command: AgreementCommand }) {
+    const character = parse(memoryCharacterSchema, input.character)
+    const command = parse(agreementCommandSchema, input.command)
+    return this.mutate((): AgreementResult => {
+      const row = this.archive.affinities?.find(item => sameCharacter(item.character, character))
+      if (!row)
+        return 'missing'
+      const live = this.online.get(character.game)
+      const current = live && Math.abs(Date.now() - live.seenAt) <= 5000 && sameCharacter(live.character, character) ? live : undefined
+      const known = row.nodes.flatMap(({ fact }) => fact.kind === 'location' ? [{ map: fact.map, zone: fact.zone }] : [])
+      if (current?.map && current.zone)
+        known.push(current)
+      const result = changeAgreement(row.agreements ??= [], command, known, current, Date.now())
+      if (result === 'saved')
+        this.dirty = true
+      return result
+    })
+  }
+
+  readJournal(input: JournalPageRequest) {
+    if (this.blocked)
+      throw new Error('memory-storage-blocked')
+    const request = parse(journalPageRequestSchema, input)
+    const row = this.archive.affinities?.find(item => sameCharacter(item.character, request.character))
+    const page = readJournalPage(row, row ? this.readAffinity(request.character) : null, request)
+    for (const entry of page.rows) {
+      if (supportsJournalRecall(entry.fact) && !recallBlockedByCard(this.archive, this.activePersona, entry.id))
+        entry.recallEnabled = row?.recalls?.find(item => item.id === entry.id)?.enabled ?? true
+    }
+    return page
+  }
+
+  pendingMilestone(game: MemoryCharacter['game']): MilestoneNotice | undefined {
+    const live = this.online.get(game)
+    const scene = this.recallScenes.get(game)
+    if (this.blocked || this.storageError || !live || !scene?.login || scene.characterKey !== hash([live.character]) || Math.abs(Date.now() - live.seenAt) > 5000)
+      return
+    const row = this.archive.affinities?.find(item => sameCharacter(item.character, live.character))
+    const promotion = row?.promotions.find(item => item.loginId === scene.login && !item.acknowledged)
+    if (promotion)
+      return { character: { ...live.character }, loginId: scene.login, level: promotion.level, occurredAt: promotion.occurredAt }
+  }
+
+  claimMilestone(input: MilestoneNotice) {
+    const request = parse(milestoneNoticeSchema, input)
+    return this.mutate(() => {
+      const pending = this.pendingMilestone(request.character.game)
+      if (!pending || !sameCharacter(request.character, pending.character) || request.loginId !== pending.loginId || request.occurredAt !== pending.occurredAt || request.level !== pending.level)
+        return false
+      const row = this.archive.affinities!.find(item => sameCharacter(item.character, request.character))!
+      row.promotions.find(item => item.level === request.level)!.acknowledged = true
+      this.dirty = true
+      return true
+    })
+  }
+
+  async searchJournal(input: JournalQuery) {
+    await this.load()
+    if (this.blocked)
+      throw new Error('memory-storage-blocked')
+    const query = parse(journalQuerySchema, input)
+    const row = this.archive.affinities?.find(item => sameCharacter(item.character, query.character))
+    return row ? queryJournal(row, query) : []
+  }
+
+  async journalAnchor(reference: string) {
+    await this.load()
+    if (this.blocked)
+      throw new Error('memory-storage-blocked')
+    return resolveJournalAnchor(this.archive.affinities ?? [], parse(journalReferenceSchema, reference))
+  }
+
+  setJournalAnnotation(input: JournalAnnotationChange) {
+    const { character, id, revision, expected, value } = parse(journalAnnotationChangeSchema, input)
+    return this.mutate(() => {
+      const row = this.archive.affinities?.find(item => sameCharacter(item.character, character))
+      if (!row || journalEntryRevision(row, id) !== revision)
+        return false
+      const node = row.nodes.find(item => item.sourceId === id)
+      if (value.allowNoteRecall && (!value.note || (node && !supportsJournalRecall(node.fact))))
+        return false
+      const prior = row.annotations?.find(item => item.id === id) ?? emptyJournalAnnotation
+      const matches = (other: JournalAnnotation) => prior.note === other.note && prior.favorite === other.favorite && prior.allowNoteRecall === other.allowNoteRecall
+      if (matches(value))
+        return true
+      if (!matches(expected) || (value.allowNoteRecall && prior.note !== value.note))
+        return false
+      row.annotations = row.annotations?.filter(item => item.id !== id) ?? []
+      if (value.note || value.favorite)
+        row.annotations.push({ id, ...value })
+      this.dirty = true
+      return true
+    })
+  }
+
+  /** Applies one character-wide choice without changing journal content, comments or earned interactions. */
+  setJournalRecallEnabled(input: JournalRecallSetting) {
+    const request = parse(journalRecallSettingSchema, input)
+    return this.mutate(() => {
+      const row = this.archive.affinities?.find(item => sameCharacter(item.character, request.character))
+      if (!row || journalEntryRevision(row, request.id) !== request.revision
+        || row.nodes.some(item => item.sourceId === request.id && !supportsJournalRecall(item.fact))
+        || recallBlockedByCard(this.archive, this.activePersona, request.id)) {
+        return false
+      }
+      const existing = row.recalls?.find(item => item.id === request.id)
+      if ((existing?.enabled ?? true) === request.enabled)
+        return true
+      if (existing)
+        existing.enabled = request.enabled
+      else (row.recalls ??= []).push({ id: request.id, enabled: request.enabled })
+      this.recallPolicyEpoch++
+      this.dirty = true
+      return true
+    })
+  }
+
+  private recallCandidate(scope: JournalRecallScope, id?: string) {
+    const scene = this.recallScenes.get(scope.character.game)
+    const now = Date.now()
+    if (this.blocked || this.storageError || scope.personaId !== this.activePersona || !this.online.has(scope.character.game) || !scene?.available || Math.abs(now - scene.seenAt) > 5000
+      || scene.characterKey !== hash([scope.character]) || scope.session !== scene.session || scope.map !== scene.map
+      || scope.instanceType !== scene.instanceType || scope.instanceID !== scene.instanceID) {
+      return null
+    }
+    const row = this.archive.affinities?.find(item => sameCharacter(item.character, scope.character))
+    return row && chooseJournalRecall(row, this.archive, scope, scene, now, this.recallPolicyEpoch, id)
+  }
+
+  getJournalRecall(input: JournalRecallScope) {
+    const scope = parse(journalRecallScopeSchema, input)
+    return this.enqueue(async () => {
+      await this.load()
+      const recall = this.recallCandidate(scope)?.recall
+      if (!recall)
+        return null
+      const row = this.archive.affinities!.find(item => sameCharacter(item.character, scope.character))!
+      const original = queryJournal(row, { character: scope.character, id: recall.id })[0]
+      return original ? { ...recall, source: { reference: original.reference, day: original.day } } : null
+    })
+  }
+
+  checkJournalRecall(input: JournalRecallTicket) {
+    const ticket = parse(journalRecallTicketSchema, input)
+    return this.enqueue(async () => {
+      await this.load()
+      const candidate = this.recallCandidate(ticket, ticket.id)
+      const now = Date.now()
+      for (const [token, proof] of this.recallProofs) {
+        if (proof.expiresAt <= now)
+          this.recallProofs.delete(token)
+      }
+      if (!candidate || candidate.recall.token !== ticket.token)
+        return false
+      const row = this.archive.affinities!.find(item => sameCharacter(item.character, ticket.character))!
+      this.recallProofs.set(ticket.token, { ticket: hash([ticket]), row, scene: candidate.scene, loginId: candidate.loginId, expiresAt: now + 120_000 })
+      return true
+    })
+  }
+
+  /** Only a displayed line consumes a topic. The archive atomically saves the cooldown across companion cards and process restarts. */
+  markJournalRecall(input: JournalRecallTicket) {
+    const ticket = parse(journalRecallTicketSchema, input)
+    return this.mutate(() => {
+      const proof = this.recallProofs.get(ticket.token)
+      const now = Date.now()
+      if (!proof || proof.ticket !== hash([ticket]) || proof.expiresAt < now || !this.archive.affinities?.includes(proof.row))
+        return false
+      // A failed atomic rename retained the in-memory write and the proof. mutate() retries that exact write on a second ACK.
+      if (proof.deliveredAt !== undefined)
+        return true
+      const choices = proof.row.recalls ??= []
+      if (choices.some(choice => choice.receipt?.loginId === proof.loginId))
+        return false
+      const existing = choices.find(item => item.id === ticket.id)
+      if (existing?.receipt && now - existing.receipt.at < 7 * 24 * 60 * 60 * 1000)
+        return false
+      const receipt = { at: now, scene: proof.scene, loginId: proof.loginId }
+      proof.deliveredAt = now
+      if (existing)
+        existing.receipt = receipt
+      else choices.push({ id: ticket.id, enabled: true, receipt })
+      this.dirty = true
+      return true
+    }).then((accepted) => {
+      if (accepted)
+        this.recallProofs.delete(ticket.token)
+      return accepted
+    })
+  }
+
+  getJournalComment(input: JournalCommentRequest) {
+    if (this.blocked)
+      throw new Error('memory-storage-blocked')
+    const key = parse(journalCommentRequestSchema, input)
+    const row = this.archive.affinities?.find(item => sameCharacter(item.character, key.character))
+    if (!row || journalEntryRevision(row, key.id) !== key.revision)
+      return null
+    return row.comments?.find(item => item.id === key.id && item.revision === key.revision
+      && item.locale === key.locale && item.personaKey === key.personaKey)?.text ?? null
+  }
+
+  saveJournalComment(input: JournalSaveComment) {
+    const { character, ...comment } = parse(journalSaveCommentSchema, input)
+    return this.mutate(() => {
+      const row = this.archive.affinities?.find(item => sameCharacter(item.character, character))
+      if (!row || journalEntryRevision(row, comment.id) !== comment.revision)
+        return null
+      const comments = row.comments ??= []
+      const existing = comments.find(item => item.id === comment.id && item.locale === comment.locale && item.personaKey === comment.personaKey)
+      if (existing?.revision === comment.revision)
+        return existing.text
+      if (existing)
+        Object.assign(existing, comment)
+      else comments.push(comment)
+      this.dirty = true
+      return comment.text
+    })
+  }
+
+  /** Only an explicit selection from the desktop may save text. One exchange belongs to one game character. */
+  selectChat(input: SelectJournalChat) {
+    const request = parse(selectJournalChatSchema, input)
+    return this.mutate(() => {
+      const now = Date.now()
+      const owner = this.online.get(request.character.game)
+      if (!owner || !this.activePersona || !sameCharacter(owner.character, request.character) || Math.abs(now - owner.seenAt) > 5000)
+        throw new Error('memory-game-login-required')
+      const sourceId = hash(['selected-chat', request.chatSessionId, request.messageId])
+      if (this.archive.seenSources.includes(sourceId)) {
+        const row = this.archive.affinities?.find(row => row.nodes.some(node => node.sourceId === sourceId))
+        if (row && !sameCharacter(row.character, request.character))
+          throw new Error('memory-chat-already-bound')
+        return false
+      }
+      return this.recordWitness(request.character, null, {
+        sourceId,
+        occurredAt: now,
+        characterLevel: owner.level,
+        name: '',
+        fact: { kind: 'selected-chat', userText: request.userText, assistantText: request.assistantText },
+      })
+    })
   }
 
   /** Changes future admission only. Lowering the limit never deletes existing preferences or collections. */
@@ -241,10 +549,11 @@ export class CompanionMemoryRepository {
     const request = parse(suppressMemorySchema, input)
     return this.changeEntry(request, (entry) => {
       entry.suppressed = request.suppressed
+      this.recallPolicyEpoch++
     })
   }
 
-  /** Deletes one bound entry and preserves a source tombstone. It never changes relationship points. */
+  /** Deletes one conversational memory and preserves its source tombstone. The character keeps its earned affinity. */
   forget(input: MemoryEntryAction) {
     const request = parse(memoryEntryActionSchema, input)
     return this.mutate(() => {
@@ -252,6 +561,7 @@ export class CompanionMemoryRepository {
       if (!entry)
         return false
       this.removeEntry(entry)
+      this.recallPolicyEpoch++
       return true
     })
   }
@@ -310,7 +620,11 @@ export class CompanionMemoryRepository {
         return
       const bridge = input.bridge
       const now = Date.now()
+      const previousScene = this.recallScenes.get(input.game)
+      const wasOnline = this.online.has(input.game)
+      this.online.delete(input.game)
       if (input.error || !bridge || bridge.error || bridge.status !== 'live' || bridge.source !== 'screen'
+        || bridge.config.paused
         || (bridge.game !== undefined && bridge.game !== input.game) || !bridge.instanceId
         || bridge.ageSeconds === null || bridge.ageSeconds < 0 || bridge.ageSeconds > 5) {
         return
@@ -326,6 +640,7 @@ export class CompanionMemoryRepository {
       // The decoder session changes on /reload. Only the capability's login ID proves a real game login.
       const gameSessionId = typeof snapshot.loginId === 'string' ? snapshot.loginId : null
       if (!snapshot.online) {
+        this.recallScenes.delete(input.game)
         if (gameSessionId !== null)
           this.expireGoals(entry => entry.character !== null && sameCharacter(entry.character, character) && entry.gameSessionId === gameSessionId)
         await this.save(true)
@@ -335,9 +650,50 @@ export class CompanionMemoryRepository {
       const firstObservation = !this.observedCharacters.has(characterId)
       this.observedCharacters.add(characterId)
       const levels = input.levels?.storageError ? undefined : input.levels?.characters.find(row => row.account === character.account && row.guid === character.guid)
+      // The level repository checks the matching character progress frame. Use its level only after a fresh observation.
+      const characterLevel = levels && levels.lastSeen <= now && now - levels.lastSeen <= 5000 ? levels.currentLevel : snapshot.level
       const levelId = levels?.records.at(-1)?.id ?? 0
       const eventId = Math.max(bridge.eventCursor, ...bridge.events.map(event => event.id))
       const cursor = this.archive.cursors.find(row => sameCharacter(row.character, character))
+      if (cursor?.bridgeInstanceId === bridge.instanceId && cursor.frameSessionId === snapshot.session
+        && (snapshot.seq < cursor.seq || snapshot.tick < cursor.tick)) {
+        return
+      }
+      const seenAt = Date.parse(bridge.lastSeen ?? '')
+      let agreementsChanged = false
+      if (Number.isFinite(seenAt) && Math.abs(now - seenAt) <= 5000) {
+        this.online.set(input.game, { character, name: snapshot.name, realm: snapshot.realm, seenAt, level: characterLevel, map: snapshot.map, zone: snapshot.zone })
+        const row = this.archive.affinities?.find(item => sameCharacter(item.character, character))
+        if (row?.agreements && snapshot.online && gameSessionId)
+          agreementsChanged = observeAgreements(row.agreements, snapshot, now)
+        if (agreementsChanged)
+          this.dirty = true
+        this.recallScenes.set(input.game, observeRecallScene(previousScene, row, characterId, bridge, snapshot, seenAt, eventId, wasOnline))
+      }
+      const batch: Witness[] = []
+      let intakeChanged = agreementsChanged
+      if (this.activePersona) {
+        const row = this.affinityArchive(character)
+        if (snapshot.name && (snapshot.name !== row.profile?.name || snapshot.realm !== row.profile?.realm)) {
+          row.profile = { name: snapshot.name, realm: snapshot.realm }
+          this.dirty = true
+          intakeChanged = true
+        }
+        const archive = matchingArchiveRecord(bridge.archive?.journal, snapshot, now)
+        if (archive) {
+          const previous = row.journalCursor
+          if (!previous || (archive.session === previous.session ? archive.id > previous.id : archive.observedAt >= previous.observedAt)) {
+            for (const entry of archive.data.entries) {
+              if (entry.updatedAt <= archive.observedAt + 5)
+                batch.push(outingWitness(character, snapshot.name, entry))
+            }
+            row.journalCursor = { session: archive.session, id: archive.id, observedAt: archive.observedAt }
+            this.dirty = true
+            intakeChanged = true
+          }
+        }
+        intakeChanged = this.equippedUpgrades(bridge, character, snapshot, characterLevel, now, batch) || intakeChanged
+      }
       const reset = firstObservation || !cursor || cursor.bridgeInstanceId !== bridge.instanceId || cursor.frameSessionId !== snapshot.session || cursor.gameSessionId !== gameSessionId
         || now < cursor.observedAt || now - cursor.observedAt > 5000
       if (reset) {
@@ -347,19 +703,21 @@ export class CompanionMemoryRepository {
         if (cursor)
           Object.assign(cursor, next)
         else this.archive.cursors.push(next)
+        // A baseline has no new level or zone event. Its replayable journal still carries verified encounters.
+        this.recordBatch(character, gameSessionId, batch)
+        this.updateAffinity(character, characterLevel, now)
         this.dirty = true
         await this.save(true)
         return
       }
-      if (!cursor || snapshot.seq < cursor.seq || snapshot.tick < cursor.tick)
+      if (!cursor)
         return
       this.expireGoals(entry => entry.expiresAt !== null && entry.expiresAt <= now)
-      let witnessed = false
       for (const record of levels?.records ?? []) {
-        if (cursor.levelId === 0 || record.id <= cursor.levelId || record.source !== 'live')
+        if (cursor.levelId === 0 || record.id <= cursor.levelId || record.source !== 'live' || record.fromLevel === null || record.level <= record.fromLevel)
           continue
         const sourceId = hash(['level', character, record.id])
-        witnessed = this.recordWitness(sourceId, character, snapshot.name, gameSessionId, record.recordedAt, { kind: 'level', fromLevel: record.fromLevel, level: record.level, durationMs: record.durationMs }) || witnessed
+        batch.push({ sourceId, name: snapshot.name, occurredAt: record.recordedAt, characterLevel: record.level, fact: { kind: 'level', fromLevel: record.fromLevel, level: record.level, durationMs: record.durationMs } })
       }
       for (const event of bridge.events) {
         const eventSnapshot = event.snapshot
@@ -369,14 +727,17 @@ export class CompanionMemoryRepository {
         }
         const sourceId = hash(['location', character, snapshot.session, bridge.instanceId, event.id])
         const eventTime = Date.parse(event.timestamp)
-        witnessed = this.recordWitness(sourceId, character, eventSnapshot.name, gameSessionId, Number.isFinite(eventTime) && eventTime >= 0 ? Math.min(eventTime, now) : now, { kind: 'location', map: eventSnapshot.map, zone: eventSnapshot.zone, instanceType: eventSnapshot.instanceType ?? 'unknown' }) || witnessed
+        const occurredAt = Number.isFinite(eventTime) && eventTime >= 0 ? Math.min(eventTime, now) : now
+        batch.push({ sourceId, name: eventSnapshot.name, occurredAt, characterLevel: eventSnapshot.level, fact: { kind: 'location', map: eventSnapshot.map, zone: eventSnapshot.zone, instanceType: eventSnapshot.instanceType ?? 'unknown' } })
       }
+      const witnessed = this.recordBatch(character, gameSessionId, batch)
       if (cursor.seq !== snapshot.seq || cursor.tick !== snapshot.tick || cursor.eventId !== eventId || cursor.levelId !== levelId) {
         Object.assign(cursor, { seq: snapshot.seq, tick: snapshot.tick, eventId: Math.max(cursor.eventId, eventId), levelId: Math.max(cursor.levelId, levelId), observedAt: now })
         this.dirty = true
       }
       this.prune()
-      await this.save(witnessed)
+      const levelChanged = this.updateAffinity(character, characterLevel, now)
+      await this.save(witnessed || levelChanged || intakeChanged || this.storageError !== null)
     })
   }
 
@@ -406,6 +767,9 @@ export class CompanionMemoryRepository {
       await this.load()
       this.archive = { version: 1, entries: [], relationships: [], cursors: [], seenSources: [], forgottenSources: [], rewards: [] }
       this.observedCharacters.clear()
+      this.online.clear()
+      this.recallScenes.clear()
+      this.recallProofs.clear()
       this.blocked = false
       this.storageError = null
       this.dirty = true
@@ -468,15 +832,152 @@ export class CompanionMemoryRepository {
     return changed
   }
 
-  private recordWitness(sourceId: string, character: MemoryCharacter, name: string, gameSessionId: string | null, occurredAt: number, fact: NonNullable<CompanionMemoryEntry['fact']>) {
-    if (this.archive.seenSources.includes(sourceId))
+  private readAffinity(character: MemoryCharacter): CharacterAffinity {
+    const row = this.archive.affinities?.find(candidate => sameCharacter(candidate.character, character))
+    if (!row)
+      return initialAffinity(character)
+    return { character, level: row.level, interactions: row.interactions, characterLevel: row.characterLevel, updatedAt: row.updatedAt }
+  }
+
+  private affinityArchive(character: MemoryCharacter) {
+    const affinities = this.archive.affinities ??= []
+    let row = affinities.find(candidate => sameCharacter(candidate.character, character))
+    if (!row) {
+      // A delayed model reply cannot target a new journal after reset, even when the addon replays the same fact.
+      row = { ...initialAffinity(character), journalId: randomUUID(), nodes: [], promotions: [] }
+      affinities.push(row)
+      this.dirty = true
+    }
+    return row
+  }
+
+  /** A comparison identifies an acquisition. Only an item GUID in its target slot proves that specific copy was worn. */
+  private equippedUpgrades(bridge: BridgeStatus, character: MemoryCharacter, snapshot: Snapshot, characterLevel: number, now: number, batch: Witness[]) {
+    const row = this.affinityArchive(character)
+    let changed = false
+    if (!bridge.equipmentComparisonError && !bridge.equipmentError) {
+      for (const comparison of bridge.equipmentComparisons) {
+        if (comparison.assessment.verdict !== 'upgrade' || !comparison.usable || comparison.slot < 1
+          || comparison.session !== snapshot.session || comparison.guid !== character.guid) {
+          continue
+        }
+        const item = bridge.equipment?.find(record => record.id === comparison.id && record.guid === character.guid && record.session === comparison.session
+          && record.itemID === comparison.candidate.itemID && record.observedAt === comparison.observedAt && record.source === 'bag_added')
+        if (!item?.itemGUID || !item.observedAt || item.observedAt * 1000 > now + 5000 || comparison.observedAt * 1000 > now + 5000)
+          continue
+        if (row.pendingUpgrades?.some(candidate => candidate.itemGUID === item.itemGUID)
+          || this.archive.seenSources.includes(hash(['equipped-upgrade', character, item.itemGUID]))) {
+          continue
+        }
+        const pending = row.pendingUpgrades ??= []
+        pending.push({ itemGUID: item.itemGUID, slot: comparison.slot, itemID: item.itemID, name: comparison.candidate.name, session: item.session, acquisitionId: item.id, acquiredAt: item.observedAt * 1000 })
+        changed = true
+      }
+    }
+    const loadout = bridge.equipmentLoadoutError ? undefined : matchingArchiveRecord(bridge.equipmentLoadout, snapshot, now)
+    const swaps = bridge.equipmentSwapError ? [] : bridge.equipmentSwaps
+    if ((loadout || swaps?.length) && row.pendingUpgrades?.length) {
+      row.pendingUpgrades = row.pendingUpgrades.filter((candidate) => {
+        // The addon's confirmed result is emitted only after reading this acquisition's GUID back from the target slot.
+        const swap = swaps?.find(swap => swap.st === 'equipped' && swap.r === 'confirmed' && swap.g === character.guid
+          && swap.s === snapshot.session && swap.s === candidate.session && swap.e === candidate.acquisitionId && swap.item === candidate.itemID
+          && swap.slot === candidate.slot && swap.at * 1000 >= candidate.acquiredAt && swap.at * 1000 <= now + 5000)
+        const worn = loadout?.slots.find(slot => slot.slot === candidate.slot && slot.state === 'equipped')?.item
+        const observed = loadout && worn?.itemGUID === candidate.itemGUID && worn.itemID === candidate.itemID ? loadout.observedAt : undefined
+        const occurredAt = (swap?.at ?? observed ?? 0) * 1000
+        if (!occurredAt || occurredAt < candidate.acquiredAt)
+          return true
+        const { itemGUID, slot, itemID, name } = candidate
+        batch.push({ name: snapshot.name, occurredAt, characterLevel, sourceId: hash(['equipped-upgrade', character, itemGUID]), fact: { kind: 'equipped-upgrade', itemGUID, slot, itemID, name } })
+        changed = true
+        return false
+      })
+    }
+    if (changed)
+      this.dirty = true
+    return changed
+  }
+
+  /** A node belongs to the stage before promotion. A live level alone can unlock a previously full stage. */
+  private updateAffinity(character: MemoryCharacter, characterLevel: number, now: number, node?: Omit<JournalNode, 'stage'>) {
+    if (!this.activePersona)
       return false
+    const row = this.affinityArchive(character)
+    const map = node?.fact.kind === 'location' ? node.fact.map : undefined
+    const newNode = node && (map === undefined || !row.nodes.some(previous => previous.fact.kind === 'location' && previous.fact.map === map))
+    if (newNode) {
+      row.nodes.push({ ...node, stage: row.level })
+      row.interactions++
+    }
+    if (!newNode && (characterLevel === 0 || characterLevel === row.characterLevel))
+      return false
+    if (characterLevel > 0)
+      row.characterLevel = characterLevel
+    row.updatedAt = now
+    const requirement = affinityRequirement(row.level)
+    if (requirement && row.interactions >= requirement.interactions && row.characterLevel >= requirement.characterLevel) {
+      row.level = row.level + 1 as AffinityLevel
+      const live = this.online.get(character.game)
+      const scene = this.recallScenes.get(character.game)
+      const loginId = live && sameCharacter(live.character, character) && Math.abs(now - live.seenAt) <= 5000 && scene?.characterKey === hash([character]) ? scene.login : undefined
+      row.promotions.push({ level: row.level, occurredAt: now, characterLevel: row.characterLevel, interactions: row.interactions, ...(loginId ? { loginId } : {}) })
+      row.interactions = 0
+    }
+    this.dirty = true
+    return true
+  }
+
+  private recordBatch(character: MemoryCharacter, gameSessionId: string | null, batch: Witness[]) {
+    // Events from separate streams may arrive together. Use the observed level to order tied timestamps around a promotion.
+    batch.sort((a, b) => a.occurredAt - b.occurredAt || a.characterLevel - b.characterLevel
+      || Number(b.fact.kind === 'level') - Number(a.fact.kind === 'level'))
+    let changed = false
+    for (const witness of batch)
+      changed = this.recordWitness(character, gameSessionId, witness) || changed
+    return changed
+  }
+
+  private reviseOuting(character: MemoryCharacter, witness: Witness) {
+    const next = witness.fact
+    if (!this.activePersona || (next.kind !== 'instance-run' && next.kind !== 'outdoor-death'))
+      return false
+    const row = this.archive.affinities?.find(row => sameCharacter(row.character, character))
+    const node = row?.nodes.find(node => node.sourceId === witness.sourceId)
+    if (!node || !row)
+      return false
+    const prior = node.fact
+    if ((prior.kind !== 'instance-run' && prior.kind !== 'outdoor-death') || prior.kind !== next.kind
+      || next.updatedAt < prior.updatedAt || next.deaths < prior.deaths) {
+      return false
+    }
+    if (prior.kind === 'instance-run' && next.kind === 'instance-run'
+      && (prior.runId !== next.runId || (prior.completed && !next.completed))) {
+      return false
+    }
+    if (JSON.stringify(prior) === JSON.stringify(next))
+      return false
+    node.fact = structuredClone(next)
+    if (row.comments?.length)
+      row.comments = row.comments.filter(item => item.id !== node.sourceId)
+    row.updatedAt = Date.now()
+    this.dirty = true
+    return true
+  }
+
+  private recordWitness(character: MemoryCharacter, gameSessionId: string | null, witness: Witness) {
+    const { sourceId, name, occurredAt, fact, characterLevel } = witness
+    if (this.archive.seenSources.includes(sourceId))
+      return this.reviseOuting(character, witness)
     this.archive.seenSources.push(sourceId)
     this.dirty = true
     const personaId = this.activePersona
     if (!personaId || this.archive.forgottenSources.includes(hash([personaId, sourceId])))
       return false
     const now = Date.now()
+    this.updateAffinity(character, characterLevel, now, { sourceId, occurredAt, fact: structuredClone(fact) })
+    // Legacy conversational memories keep their historical level and location entries independently of recall selection.
+    if (fact.kind !== 'level' && fact.kind !== 'location')
+      return true
     this.archive.entries.push(parse(companionMemoryEntrySchema, {
       id: randomUUID(),
       personaId,
@@ -496,31 +997,6 @@ export class CompanionMemoryRepository {
       expiresAt: null,
       expired: false,
     }))
-    let relationship = this.archive.relationships.find(row => row.personaId === personaId)
-    if (!relationship) {
-      relationship = { personaId, points: 0, visitedLocations: [], updatedAt: now }
-      this.archive.relationships.push(relationship)
-    }
-    let rewardKind: 'level' | 'first-location' | undefined
-    if (fact.kind === 'level') {
-      rewardKind = 'level'
-    }
-    else if (fact.kind === 'location') {
-      const location = hash([character.game, fact.map])
-      if (!relationship.visitedLocations.includes(location)) {
-        relationship.visitedLocations.push(location)
-        rewardKind = 'first-location'
-      }
-    }
-    if (this.growth && rewardKind) {
-      const day = localDay(now)
-      const used = this.archive.rewards.filter(row => row.personaId === personaId && row.day === day).reduce((sum, row) => sum + row.points, 0)
-      const requested = rewardKind === 'level' ? this.growth.levelPoints : this.growth.firstLocationPoints
-      const points = Math.min(requested, Math.max(0, this.growth.dailyMaximum - used))
-      this.archive.rewards.push({ personaId, sourceId, kind: rewardKind, points, day })
-      relationship.points += points
-    }
-    relationship.updatedAt = now
     return true
   }
 
@@ -536,8 +1012,15 @@ export class CompanionMemoryRepository {
     }
     const discarded = new Set<string>()
     for (const entries of byPersona.values()) {
-      for (const entry of entries.slice(0, Math.max(0, entries.length - 100)))
+      for (const entry of entries.slice(0, Math.max(0, entries.length - 100))) {
         discarded.add(entry.id)
+        // Once the suppressed row ages out, retain that card's choice for the surviving journal fact.
+        if (entry.suppressed && entry.sourceId) {
+          const receipt = hash([entry.personaId, entry.sourceId])
+          if (!this.archive.forgottenSources.includes(receipt))
+            this.archive.forgottenSources.push(receipt)
+        }
+      }
     }
     if (discarded.size) {
       this.archive.entries = this.archive.entries.filter(entry => !discarded.has(entry.id))

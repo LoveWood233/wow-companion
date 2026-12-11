@@ -507,7 +507,63 @@ chatter:
   regular-scene-inherit: 'Đơn vị phút: 0 dùng khoảng cách cơ bản ở trên. Nếu khác 0, chọn từ 2 đến 30. Điều kiện về số lần thoát giao tranh vẫn áp dụng.'
   scene-description: 'Dùng tần suất của vùng ngoài trời và phụ bản đã quan sát. Vùng chưa rõ và PvP dùng tần suất cơ bản. Thời gian trò chuyện thường vẫn chạy trong giao tranh. Bộ hẹn giờ chụp màn hình hoạt động riêng.'
 
+event-preferences:
+  short-level_up: '{player} đã đạt cấp {level}.'
+  short-death: 'Mình ở đây, {player}.'
+  short-revive: 'Mừng bạn trở lại, {player}.'
+  equip: '{name}. {reason} Bạn có thể xác nhận đổi trang bị trong trò chơi.'
+  title: 'Phản hồi sự kiện và thời gian yên lặng'
+  scope: 'Áp dụng cho'
+  current: 'Nhân vật đã chọn'
+  all: 'Tất cả nhân vật'
+  level: 'Lên cấp'
+  death: 'Tử trận và hồi sinh'
+  equipment: 'Trang bị mới'
+  promotion: 'Mốc thân thiết'
+  inherit: 'Dùng mặc định'
+  voice: 'Giọng nói và bong bóng'
+  caption: 'Chỉ bong bóng'
+  silent: 'Ghi lại trong im lặng'
+  paused: 'Tạm dừng chủ động trò chuyện'
+  active: 'Có thể chủ động trò chuyện'
+  half-hour: 'Yên lặng 30 phút'
+  this-login: 'Yên lặng đến khi đăng xuất'
+  resume: 'Tiếp tục trò chuyện'
+journal:
+  milestone-line: '{name}, tình bạn của chúng ta đã đạt cấp {level}. Mình rất vui khi được tiếp tục đồng hành cùng bạn.'
+  allow-recall: 'Cho phép bạn đồng hành nhắc lại chuyện này khi trò chuyện'
+  recall-save-error: 'Không thể lưu cài đặt. Vui lòng thử lại.'
+  refresh: 'Làm mới nhật ký'
+  loading: 'Đang đọc nhật ký…'
+  title: 'Nhật ký nhân vật'
+  description: 'Ôn lại từng ngày đã qua cùng người bạn đồng hành.'
+  day: 'Ngày ghi nhật ký'
+  unknown-character: 'Nhân vật chưa có tên'
+  empty-characters: 'Nhật ký vẫn trống. Hãy kết nối nhân vật trong trò chơi để bắt đầu ghi lại những chuyến phiêu lưu cùng nhau.'
+  empty-day: 'Không có ghi chép nào cho ngày này.'
+  error: 'Không thể đọc nhật ký. Vui lòng thử lại.'
+  more: 'Xem ghi chép trước đó trong ngày'
+  worn-gear: 'Trang bị đã thay trong chuyến đi'
+  companion: 'Bạn đồng hành'
+  headings:
+    level: 'Lên cấp'
+    location: 'Lần đầu đặt chân đến'
+    equipped-upgrade: 'Mặc trang bị tốt hơn'
+    outdoor-death: 'Ngã xuống ngoài thế giới mở'
+    party: 'Lần đầu vượt phụ bản năm người'
+    raid: 'Chuyến đi phụ bản đột kích'
+    selected-chat: 'Một cuộc trò chuyện đáng nhớ'
+    promotion: 'Dấu mốc tình cảm'
 memory:
+  chat-journal:
+    action: 'Lưu vào nhật ký nhân vật'
+    preview: 'Các đoạn trích sau sẽ được lưu vào nhật ký của nhân vật đã chọn.'
+    unavailable: 'Hãy đăng nhập nhân vật, kết nối bạn đồng hành rồi mở lại mục này.'
+    failed: 'Không thể đọc hoặc lưu nhật ký. Hãy kiểm tra kết nối với trò chơi rồi thử lại.'
+    bound: 'Cuộc trò chuyện này đã có trong nhật ký của một nhân vật khác.'
+    saved: 'Đã lưu vào nhật ký nhân vật.'
+    duplicate: 'Cuộc trò chuyện này đã có trong nhật ký.'
+    close: 'Đóng'
   title: Ký ức và mối quan hệ
   description: Quản lý ký ức của bạn đồng hành, những cuộc phiêu lưu chung và tiến triển mối quan hệ.
   card: 'Bạn đồng hành: {name}'
@@ -534,16 +590,16 @@ memory:
     full: 'Ký ức dài hạn đã đầy. Hãy chọn ký ức để quên hoặc tăng giới hạn trước khi lưu sở thích hay bộ sưu tập mới.'
     context-notice: 'Ưm, {name}… Mỗi lần mình chỉ nghĩ được một chút chuyện về bạn, nhưng mình sẽ cố nhớ mọi điều về bạn. Những ký ức chưa thể nhớ lại lần này vẫn được giữ an toàn trên máy này.'
     capacity-notice: 'Mình tiếc lắm, {name}… Mình phải quên bớt vài ký ức về bạn để dành chỗ cho những câu chuyện tiếp theo của chúng ta. Mình chưa xóa gì cả. Bạn có thể chọn ký ức để sắp xếp, hoặc tăng dung lượng để giữ chúng lại.'
+  affinity:
+    character: 'Nhân vật'
+    current: 'Nhân vật đang chơi'
+    level: 'Mức thân thiết {level} / 6'
+    progress: 'Lượt tương tác ở mức này: {count} / {required}'
+    gate: 'Nhân vật cũng cần đạt cấp {level}. Khi mức thân thiết tăng, số lượt tương tác được tính lại từ đầu.'
+    maximum: 'Đã đạt mức thân thiết cao nhất.'
+    empty: 'Đăng nhập vào game hoặc chọn một nhân vật trong danh sách.'
   relationship:
     title: Mối quan hệ của hai bạn
-    points: 'Điểm gắn bó: {points}'
-    progress: '{points} trên {maximum} điểm gắn bó'
-    rules: 'Mỗi lần chứng kiến lên cấp cộng {level} điểm. Lần đầu cùng ghé một bản đồ cộng {location} điểm. Giới hạn mỗi ngày: {maximum}. Ngoại tuyến không làm giảm điểm.'
-    stages:
-      '0': Mới quen
-      '1': Thân thuộc
-      '2': Tin cậy
-      '3': Ăn ý
   diary:
     title: Nhật ký phiêu lưu hôm nay
     description: Tổng hợp cục bộ những lần lên cấp và ghé bản đồ đã chứng kiến hôm nay, không gửi thêm yêu cầu đến mô hình.
@@ -564,7 +620,7 @@ memory:
     forget: Quên
     confirm-forget: Xác nhận quên
   forget:
-    description: Quên sẽ xóa ký ức này. Điểm gắn bó đã nhận vẫn được giữ.
+    description: Thao tác quên sẽ xóa ký ức này. Nhân vật vẫn giữ tiến trình thân thiết.
   edit:
     label: Nội dung ký ức của bạn
     immutable: Chỉnh sửa chỉ thay đổi văn bản của bạn. Bằng chứng trò chơi đã ghi nhận vẫn giữ nguyên.

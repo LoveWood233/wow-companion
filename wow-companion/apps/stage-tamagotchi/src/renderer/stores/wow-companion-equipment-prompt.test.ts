@@ -153,6 +153,17 @@ function reviewState(): CompanionState {
 }
 
 describe('equipmentPromptController', () => {
+  it('retains the actionable offer as a factual caption when celebrations are silent and suppresses informational reviews', () => {
+    const h = harness()
+    h.host.equipmentMode = () => 'silent'
+    h.controller.observe('retail', reviewState())
+    expect(h.view()).toBeNull()
+    h.controller.observe('retail', state())
+    expect(h.view()?.phase).toBe('notice')
+    expect(h.host.message).toHaveBeenCalledWith(expect.any(Object), expect.any(Object), true)
+    expect(h.host.speak).not.toHaveBeenCalled()
+  })
+
   // ROOT CAUSE:
   // A captured ring with unknown spec fit had no game offer. The desktop silently discarded its review result.
   it('shows a review notice for an acquired higher-level ring without offering an unproven equipment change', () => {
@@ -355,7 +366,7 @@ describe('equipmentPromptController', () => {
     comparison.candidate.stats.push({ key: 'ITEM_MOD_MASTERY_RATING_SHORT', value: 30 })
     h.controller.observe('retail', profile)
     expect(h.view()?.phase).toBe('notice')
-    expect(h.host.message).toHaveBeenCalledWith(profile.bridge!.equipmentOffer, comparison)
+    expect(h.host.message).toHaveBeenCalledWith(profile.bridge!.equipmentOffer, comparison, false)
   })
   beforeEach(() => {
     vi.useFakeTimers()

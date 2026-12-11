@@ -3,12 +3,18 @@
 import type { Configuration } from 'electron-builder'
 
 import { execSync } from 'node:child_process'
+import { lstat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 import { isMacOS } from 'std-env'
 
+import petActions from './src/shared/dsh-pet-actions.json'
+
 import { companionReleaseVersion, generateReleaseManifest, writeUpdateManifest } from './scripts/companion-release/files'
 import { companionBridgeFiles } from './src/shared/wow-delivery'
+
+const releasedPetClasses = ['战士', '猎人', '法师', '盗贼', '圣骑士', '术士', '牧师', '德鲁伊']
+const petFiles = releasedPetClasses.flatMap(name => petActions.files.map(file => `${name}/${file}`))
 
 function hasXcode26OrAbove() {
   if (!isMacOS)
@@ -77,6 +83,7 @@ export default {
   // },
   files: [
     'out/**',
+    '!out/renderer/dsh-pet/builtin{,/**}',
     'resources/**',
     '!resources/wow-companion-python{,/**}',
     'package.json',
@@ -122,6 +129,11 @@ export default {
     '**/node_modules/@auv-js/cli-*/bin/**',
   ],
   extraResources: [
+    {
+      from: '../../../assets/video-webm',
+      to: 'wow-class-videos-webm',
+      filter: petFiles,
+    },
     { from: 'resources/wow-companion-release.json', to: 'wow-companion-release.json' },
     { from: 'resources/wow-local-update.ps1', to: 'wow-local-update.ps1' },
     { from: 'resources/wow-companion-python', to: 'wow-companion-python' },
@@ -147,8 +159,14 @@ export default {
     { from: '../../../WOWAddons/data/retail-portals', to: 'data/retail-portals', filter: ['*.html', '*.json', '*.sqlite3', '*.csv', '*.md', '*.txt'] },
   ],
   beforePack: async (context) => {
+    const animationRoot = resolve(context.packager.projectDir, '../../../assets/video-webm')
+    await Promise.all(petFiles.map(async (file) => {
+      const info = await lstat(resolve(animationRoot, file))
+      if (!info.isFile() || !info.size)
+        throw new Error(`Missing animation: ${file}`)
+    }))
     if (context.electronPlatformName === 'win32')
-      await generateReleaseManifest(context.packager.projectDir, resolve(context.packager.projectDir, '..', '..', '..', 'WOWAddons'))
+      await generateReleaseManifest(context.packager.projectDir, resolve(context.packager.projectDir, '..', '..', '..', 'WOWAddons'), context.packager.appInfo.version)
   },
   afterSign: async (context) => {
     if (context.electronPlatformName === 'win32')
@@ -165,11 +183,12 @@ export default {
   win: {
     executableName: 'wow-companion',
     icon: 'resources/wow-companion.ico',
-    target: [{ target: 'nsis', arch: ['x64'] }, { target: 'zip', arch: ['x64'] }],
+    target: [{ target: 'nsis', arch: ['x64'] }],
     artifactName: 'wow-companion-${version}-windows-${arch}-portable.${ext}',
     publish: null,
   },
   nsis: {
+    differentialPackage: false,
     artifactName: 'wow-companion-${version}-windows-${arch}-setup.${ext}',
     shortcutName: '${productName}',
     uninstallDisplayName: '${productName}',

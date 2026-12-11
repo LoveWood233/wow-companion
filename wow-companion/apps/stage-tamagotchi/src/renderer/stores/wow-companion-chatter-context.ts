@@ -1,4 +1,5 @@
 import type { GameVersion, Snapshot } from '../../shared/wow-companion'
+import type { JournalRecall, JournalRecallFact } from '../../shared/wow-companion-journal-recall'
 import type { CompanionMemoryEntry, CompanionMemoryState, MemoryCharacter } from '../../shared/wow-companion-memory'
 
 type MemoryCollection = CompanionMemoryState | readonly CompanionMemoryEntry[]
@@ -34,11 +35,14 @@ export interface MemoryProjection {
 /** A selected memory supplies facts only. The host decides when generation and speech are authorized. */
 export interface ChatterTopic {
   key: string
-  kind: 'goal' | 'equipment' | 'location-memory' | 'level' | 'experience' | 'check-in'
+  kind: 'goal' | 'agreement' | 'journal' | 'experience' | 'check-in'
   memoryIds: string[]
   evidence: {
     current: { name: string, level: number, map: number, zone: string }
     memories: MemoryProjection[]
+    journalFact?: JournalRecallFact
+    fulfilledAgreement?: { title: string, destination: string }
+    ownerNote?: string
     intent: 'recall-observed-facts' | 'ask-current-plan-or-recent-news'
   }
 }
@@ -51,6 +55,7 @@ export interface ChatterTopicInput {
   memories: MemoryCollection
   mentionedKeys: readonly string[]
   firstInteraction: boolean
+  journal?: JournalRecall | null
   now: number
 }
 
@@ -158,7 +163,7 @@ export function projectCompanionMemories(input: MemoryContextInput): MemoryProje
   const selected = input.mode === 'explicit-query'
     ? visible
     : [
-        ...visible.filter(entry => entry.kind === 'preference').slice(0, 2),
+        ...relevantPreferences(visible, input.snapshot).slice(0, 2),
         ...visible.filter(entry => entry.kind === 'session-goal').slice(0, 1),
         ...visible.filter(entry => entry.kind !== 'preference' && entry.kind !== 'session-goal'),
       ]
@@ -212,6 +217,23 @@ function memoryTopicKey(entry: CompanionMemoryEntry) {
   return `memory:${JSON.stringify([entry.id, entry.updatedAt])}`
 }
 
+function relevantPreferences(visible: readonly CompanionMemoryEntry[], snapshot?: Snapshot | null) {
+  const zone = snapshot?.zone?.trim().toLocaleLowerCase()
+  const matchesZone = (text: string) => Number(!!zone && text.toLocaleLowerCase().includes(zone))
+  return visible.filter(entry => entry.kind === 'preference')
+    .sort((left, right) => matchesZone(right.text) - matchesZone(left.text))
+}
+
+/** Idle prompts carry only the player's explicit preferences in addition to the one selected topic. */
+export function chatterPreferences(input: MemoryContextInput): string[] {
+  return relevantPreferences(visibleEntries(input), input.snapshot)
+    .filter(entry => entry.source === 'user' || entry.source === 'confirmed-inference')
+    .slice(0, 2)
+    .map(entry => entry.text.slice(0, 280))
+}
+
+export { journalReplyCountsLosses } from '../../shared/wow-journal-losses'
+
 /** Selects one fresh relevant topic. Preferences influence context but never create an unsolicited question by themselves. */
 export function selectChatterTopic(input: ChatterTopicInput): ChatterTopic | undefined {
   const { snapshot, now } = input
@@ -219,44 +241,46 @@ export function selectChatterTopic(input: ChatterTopicInput): ChatterTopic | und
     return undefined
   const scope: MemoryContextInput = { personaId: input.personaId, game: input.game, snapshot, memories: input.memories, now }
   const visible = visibleEntries(scope).filter(entry => entry.kind !== 'preference' && !input.mentionedKeys.includes(memoryTopicKey(entry)))
-  const goals = visible.filter(entry => entry.kind === 'session-goal')
-  const equipment = visible.filter(entry => entry.kind === 'equipment' && entry.collected && entry.fact?.kind === 'equipment'
-    && !!entry.fact.record.name?.trim() && (entry.fact.record.requiredLevel === null || entry.fact.record.requiredLevel <= snapshot.level))
-  const locations = visible.filter(entry => entry.fact?.kind === 'location' && entry.fact.map === snapshot.map
-    && now - entry.occurredAt >= 5 * 60_000 && (
-    (!!snapshot.loginId && !!entry.gameSessionId && entry.gameSessionId !== snapshot.loginId)
-    || entries(input.memories).some(other => inScope(other, input) && !other.suppressed && !expired(other, now)
-      && other.fact?.kind === 'location' && other.fact.map !== snapshot.map && other.occurredAt > entry.occurredAt)
-  ))
-  const levels = visible.filter(entry => entry.source === 'game-live' && entry.fact?.kind === 'level'
-    && entry.fact.fromLevel !== null && entry.fact.level > entry.fact.fromLevel && entry.fact.level <= snapshot.level
-    && now - entry.occurredAt <= 10 * 60_000)
-  const experiences = visible.filter(entry => entry.kind === 'experience' && ['user', 'confirmed-inference'].includes(entry.source)
-    && !!entry.text.trim() && now - entry.occurredAt <= 7 * 24 * 60 * 60_000)
-  const groups = [
-    { kind: 'goal', entries: goals },
-    { kind: 'equipment', entries: equipment },
-    { kind: 'location-memory', entries: locations },
-    { kind: 'level', entries: levels },
-    { kind: 'experience', entries: experiences },
-  ] as const
-  for (const group of groups) {
-    const entry = group.entries[0]
-    if (entry) {
-      return {
-        key: memoryTopicKey(entry),
-        kind: group.kind,
-        memoryIds: [entry.id],
-        evidence: { current: { name: snapshot.name, level: snapshot.level, map: snapshot.map, zone: snapshot.zone }, memories: [project(entry, now)], intent: 'recall-observed-facts' },
+  const current = { name: snapshot.name, level: snapshot.level, map: snapshot.map, zone: snapshot.zone }
+  function topic(kind: 'goal' | 'experience', entry: CompanionMemoryEntry): ChatterTopic {
+    return { key: memoryTopicKey(entry), kind, memoryIds: [entry.id], evidence: { current, memories: [project(entry, now)], intent: 'recall-observed-facts' } }
+  }
+  const goal = visible.find(entry => entry.kind === 'session-goal')
+  if (goal)
+    return topic('goal', goal)
+  const state = 'relationship' in input.memories ? input.memories : undefined
+  if (state?.personaId === input.personaId && state.relationship && sameCharacter(state.relationship.character, { game: input.game, account: snapshot.account, guid: snapshot.guid })) {
+    for (const agreement of state.completedAgreements ?? []) {
+      const key = `agreement:${JSON.stringify([input.game, snapshot.account, snapshot.guid, agreement.id])}`
+      if (agreement.mapId === snapshot.map && agreement.at <= now && now - agreement.at < 86_400_000 && !input.mentionedKeys.includes(key)) {
+        return { key, kind: 'agreement', memoryIds: [], evidence: {
+          current,
+          memories: [],
+          fulfilledAgreement: { title: agreement.title, destination: agreement.target },
+          intent: 'recall-observed-facts',
+        } }
       }
     }
   }
+  if (input.journal) {
+    return { key: input.journal.token, kind: 'journal', memoryIds: [], evidence: {
+      current,
+      memories: [],
+      journalFact: input.journal.fact,
+      ...(input.journal.ownerNote ? { ownerNote: input.journal.ownerNote } : {}),
+      intent: 'recall-observed-facts',
+    } }
+  }
+  const experience = visible.find(entry => entry.kind === 'experience' && !entry.fact && ['user', 'confirmed-inference'].includes(entry.source)
+    && !!entry.text.trim() && now - entry.occurredAt <= 7 * 24 * 60 * 60_000)
+  if (experience)
+    return topic('experience', experience)
   // Only an observed game login can own this one-time fallback. Missing login data cannot create recurring greetings.
   const key = `check-in:${JSON.stringify([input.personaId, input.game, snapshot.account, snapshot.guid, snapshot.loginId])}`
   if (!input.firstInteraction || !snapshot.loginId || input.mentionedKeys.includes(key))
     return undefined
   return { key, kind: 'check-in', memoryIds: [], evidence: {
-    current: { name: snapshot.name, level: snapshot.level, map: snapshot.map, zone: snapshot.zone },
+    current,
     memories: [],
     intent: 'ask-current-plan-or-recent-news',
   } }

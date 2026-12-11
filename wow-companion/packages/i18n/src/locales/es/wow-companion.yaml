@@ -517,7 +517,63 @@ chatter:
   regular-scene-inherit: 'Minutos: 0 usa el intervalo base anterior. En otro caso, elige entre 2 y 30. El requisito de combates se mantiene.'
   scene-description: 'Usa las frecuencias de las zonas exteriores y las instancias observadas. Las zonas desconocidas y el JcJ usan las frecuencias básicas. El tiempo de la charla normal sigue durante el combate. Las capturas tienen temporizadores independientes.'
 
+event-preferences:
+  short-level_up: '{player} alcanzó el nivel {level}.'
+  short-death: 'Estoy aquí, {player}.'
+  short-revive: 'Qué bueno verte, {player}.'
+  equip: '{name}. {reason} Puedes confirmar el cambio en el juego.'
+  title: 'Respuestas a eventos y silencio'
+  scope: 'Aplicar a'
+  current: 'Personaje seleccionado'
+  all: 'Todos los personajes'
+  level: 'Subidas de nivel'
+  death: 'Muerte y resurrección'
+  equipment: 'Equipo nuevo'
+  promotion: 'Hitos de afinidad'
+  inherit: 'Usar valor predeterminado'
+  voice: 'Voz y burbuja'
+  caption: 'Solo burbuja'
+  silent: 'Registrar en silencio'
+  paused: 'Charla proactiva en pausa'
+  active: 'Charla proactiva disponible'
+  half-hour: 'Silencio durante 30 minutos'
+  this-login: 'Silencio esta sesión'
+  resume: 'Reanudar charla'
+journal:
+  milestone-line: '{name}, nuestro vínculo llegó al nivel {level}. Me alegra seguir este camino contigo.'
+  allow-recall: 'Permitir que mi acompañante lo mencione al charlar'
+  recall-save-error: 'No se pudo guardar este ajuste. Vuelve a intentarlo.'
+  refresh: 'Actualizar diario'
+  loading: 'Leyendo el diario…'
+  title: 'Diario del personaje'
+  description: 'Revive los días que pasaste con tu acompañante.'
+  day: 'Fecha del diario'
+  unknown-character: 'Personaje sin nombre'
+  empty-characters: 'El diario está vacío. Conecta un personaje del juego para empezar a guardar vuestras aventuras.'
+  empty-day: 'No hay entradas para este día.'
+  error: 'No se ha podido leer el diario. Inténtalo de nuevo.'
+  more: 'Entradas anteriores de este día'
+  worn-gear: 'Equipo que te pusiste en esta visita'
+  companion: 'Acompañante'
+  headings:
+    level: 'Subida de nivel'
+    location: 'Primera visita'
+    equipped-upgrade: 'Una mejora de equipo'
+    outdoor-death: 'Muerte en el mundo abierto'
+    party: 'Primera mazmorra completada'
+    raid: 'Visita a una banda'
+    selected-chat: 'Una conversación para recordar'
+    promotion: 'Un hito en la relación'
 memory:
+  chat-journal:
+    action: 'Guardar en el diario del personaje'
+    preview: 'Estos fragmentos se guardarán en el diario del personaje seleccionado.'
+    unavailable: 'Entra con un personaje, conecta al compañero y vuelve a abrir esta opción.'
+    failed: 'No se pudo leer o guardar el diario. Comprueba la conexión con el juego y vuelve a intentarlo.'
+    bound: 'Esta conversación ya está en el diario de otro personaje.'
+    saved: 'Guardado en el diario del personaje.'
+    duplicate: 'Esta conversación ya está en el diario.'
+    close: 'Cerrar'
   title: Recuerdos y relación
   description: Gestiona los recuerdos, las aventuras compartidas y la relación con tu compañero.
   card: 'Compañero: {name}'
@@ -544,16 +600,16 @@ memory:
     full: 'La memoria a largo plazo está llena. Elige recuerdos para olvidar o aumenta el límite antes de guardar otra preferencia o colección.'
     context-notice: 'Ay, {name}… Puedo tener tan poquito de ti en mente a la vez, pero intentaré recordar todo sobre ti. Los recuerdos que no pude evocar esta vez siguen guardados en este equipo.'
     capacity-notice: 'Me da pena soltarlos, {name}… Necesito olvidar algunos recuerdos tuyos para hacer espacio para nuestras próximas historias. No he borrado nada. Puedes elegir qué olvidar o ampliar la capacidad para conservarlos.'
+  affinity:
+    character: 'Personaje'
+    current: 'Personaje actual'
+    level: 'Afinidad de nivel {level} de 6'
+    progress: 'Interacciones en este nivel: {count} / {required}'
+    gate: 'El personaje también debe alcanzar el nivel {level}. El contador vuelve a cero al subir la afinidad.'
+    maximum: 'Has alcanzado el nivel máximo de afinidad.'
+    empty: 'Entra con un personaje o selecciona uno de la lista.'
   relationship:
     title: Vuestra relación
-    points: 'Puntos de vínculo: {points}'
-    progress: '{points} de {maximum} puntos de vínculo'
-    rules: 'Las subidas de nivel observadas suman {level} puntos. La primera visita compartida a un mapa suma {location}. Máximo diario: {maximum}. Estar desconectado no resta puntos.'
-    stages:
-      '0': Conocidos
-      '1': Familiaridad
-      '2': Confianza
-      '3': Complicidad
   diary:
     title: Diario de aventuras de hoy
     description: Las subidas de nivel y visitas presenciadas hoy, organizadas localmente sin otra solicitud al modelo.
@@ -574,7 +630,7 @@ memory:
     forget: Olvidar
     confirm-forget: Confirmar olvido
   forget:
-    description: Olvidar elimina este recuerdo. No resta los puntos de vínculo obtenidos.
+    description: Al olvidar, se elimina este recuerdo. El personaje conserva su progreso de afinidad.
   edit:
     label: Texto de tu recuerdo
     immutable: Editar solo cambia tu texto. Los datos del juego registrados se mantienen.

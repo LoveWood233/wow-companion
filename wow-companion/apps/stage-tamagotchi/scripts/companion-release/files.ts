@@ -12,7 +12,7 @@ import { companionBridgeFiles, companionReleaseSchema } from '../../src/shared/w
 import { localUpdateManifestSchema } from '../../src/shared/wow-local-update'
 
 /** Product releases advance independently from the upstream Electron package version. */
-export const companionReleaseVersion = '2.28.0'
+export const companionReleaseVersion = '2.29.3'
 
 async function regularFile(path: string) {
   const info = await lstat(path)
@@ -56,7 +56,7 @@ async function inventory(root: string, prefix = ''): Promise<LocalUpdateManifest
 }
 
 /** Binds each bundled addon, bridge module, and isolated Python runtime file to the release before packaging. */
-export async function generateReleaseManifest(projectDirectory: string, sourceRoot: string): Promise<CompanionRelease> {
+export async function generateReleaseManifest(projectDirectory: string, sourceRoot: string, packagedAppVersion?: string): Promise<CompanionRelease> {
   const packageFile: unknown = JSON.parse(await sourceText(join(projectDirectory, 'package.json')))
   if (!packageFile || typeof packageFile !== 'object' || !('version' in packageFile) || typeof packageFile.version !== 'string')
     throw new Error('Application package version is missing')
@@ -111,7 +111,7 @@ export async function generateReleaseManifest(projectDirectory: string, sourceRo
     format: 'wow-companion-release',
     version: 1,
     releaseVersion: companionReleaseVersion,
-    appVersion: packageFile.version,
+    appVersion: packagedAppVersion ?? packageFile.version,
     bridgeVersion,
     addons,
     python: { minimum: '3.10', modules: [] },

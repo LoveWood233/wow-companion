@@ -516,7 +516,63 @@ chatter:
   regular-scene-inherit: 'Minuti: 0 usa l’intervallo di base indicato sopra. Altrimenti scegli un valore da 2 a 30. Resta necessario il numero di combattimenti richiesto.'
   scene-description: 'Usa le frequenze delle zone esterne e delle istanze osservate. Le zone sconosciute e il PvP usano le frequenze di base. L’intervallo ordinario continua durante il combattimento. I timer delle catture restano indipendenti.'
 
+event-preferences:
+  short-level_up: '{player} ha raggiunto il livello {level}.'
+  short-death: 'Sono qui, {player}.'
+  short-revive: 'Di nuovo insieme, {player}.'
+  equip: '{name}. {reason} Puoi confermare il cambio in gioco.'
+  title: 'Reazioni e silenzio'
+  scope: 'Applica a'
+  current: 'Personaggio selezionato'
+  all: 'Tutti i personaggi'
+  level: 'Avanzamento di livello'
+  death: 'Morte e resurrezione'
+  equipment: 'Nuovo equipaggiamento'
+  promotion: 'Traguardi di affinità'
+  inherit: 'Usa impostazione predefinita'
+  voice: 'Voce e fumetto'
+  caption: 'Solo fumetto'
+  silent: 'Registra in silenzio'
+  paused: 'Conversazioni spontanee in pausa'
+  active: 'Conversazioni spontanee disponibili'
+  half-hour: 'Silenzio per 30 minuti'
+  this-login: 'Silenzio per questa sessione'
+  resume: 'Riprendi le conversazioni'
+journal:
+  milestone-line: '{name}, il nostro legame ha raggiunto il livello {level}. Sono felice di continuare il viaggio con te.'
+  allow-recall: 'Consenti al mio compagno di parlarne durante le chiacchierate'
+  recall-save-error: 'Impossibile salvare questa impostazione. Riprova.'
+  refresh: 'Aggiorna diario'
+  loading: 'Lettura del diario…'
+  title: 'Diario del personaggio'
+  description: 'Rivivi i giorni trascorsi con il tuo compagno.'
+  day: 'Data del diario'
+  unknown-character: 'Personaggio senza nome'
+  empty-characters: 'Il diario è vuoto. Collega un personaggio di gioco per iniziare a scrivere le vostre avventure.'
+  empty-day: 'Nessuna voce per questo giorno.'
+  error: 'Impossibile leggere il diario. Riprova.'
+  more: 'Voci precedenti di questo giorno'
+  worn-gear: 'Equipaggiamento indossato durante la spedizione'
+  companion: 'Compagno'
+  headings:
+    level: 'Passaggio di livello'
+    location: 'Prima visita'
+    equipped-upgrade: 'Un miglioramento all’equipaggiamento'
+    outdoor-death: 'Morte nel mondo aperto'
+    party: 'Primo completamento della spedizione'
+    raid: 'Incursione'
+    selected-chat: 'Una conversazione da ricordare'
+    promotion: 'Un traguardo nel vostro rapporto'
 memory:
+  chat-journal:
+    action: 'Salva nel diario del personaggio'
+    preview: 'Questi estratti verranno salvati nel diario del personaggio selezionato.'
+    unavailable: 'Accedi con un personaggio, collega il compagno e riapri questa opzione.'
+    failed: 'Impossibile leggere o salvare il diario. Verifica la connessione al gioco e riprova.'
+    bound: 'Questa conversazione è già nel diario di un altro personaggio.'
+    saved: 'Conversazione salvata nel diario del personaggio.'
+    duplicate: 'Questa conversazione è già nel diario.'
+    close: 'Chiudi'
   title: Ricordi e relazione
   description: Gestisci i ricordi del compagno, le avventure condivise e i progressi della relazione.
   card: 'Compagno: {name}'
@@ -543,16 +599,16 @@ memory:
     full: "La memoria a lungo termine è piena. Scegli ricordi da dimenticare o aumenta il limite prima di salvare un'altra preferenza o raccolta."
     context-notice: 'Oh, {name}… Posso tenere a mente così poco di te alla volta, ma farò del mio meglio per ricordare tutto di te. I ricordi che non sono riuscita a richiamare stavolta sono ancora salvati su questo dispositivo.'
     capacity-notice: 'Mi dispiace lasciarli andare, {name}… Devo dimenticare alcuni ricordi di te per fare spazio alle nostre prossime storie. Non ho eliminato nulla. Puoi scegliere cosa dimenticare o aumentare la capacità per conservarli.'
+  affinity:
+    character: 'Personaggio'
+    current: 'Personaggio attuale'
+    level: 'Livello di affinità {level} su 6'
+    progress: 'Interazioni a questo livello: {count} / {required}'
+    gate: 'Il personaggio deve anche raggiungere il livello {level}. Il contatore si azzera a ogni nuovo livello di affinità.'
+    maximum: 'Livello massimo di affinità raggiunto.'
+    empty: 'Accedi con un personaggio o selezionane uno dall’elenco.'
   relationship:
     title: La vostra relazione
-    points: 'Punti legame: {points}'
-    progress: '{points} punti legame su {maximum}'
-    rules: 'I passaggi di livello osservati aggiungono {level} punti. La prima visita condivisa a una mappa ne aggiunge {location}. Massimo giornaliero: {maximum}. Il tempo offline non riduce i punti.'
-    stages:
-      '0': Conoscenza
-      '1': Familiarità
-      '2': Fiducia
-      '3': Intesa
   diary:
     title: Diario dell’avventura di oggi
     description: I passaggi di livello e le visite osservati oggi, organizzati localmente senza un’altra richiesta al modello.
@@ -573,7 +629,7 @@ memory:
     forget: Dimentica
     confirm-forget: Conferma di dimenticare
   forget:
-    description: Dimenticare elimina questo ricordo. I punti legame ottenuti restano acquisiti.
+    description: Dimenticare elimina questo ricordo. Il personaggio conserva i progressi di affinità.
   edit:
     label: Testo del tuo ricordo
     immutable: La modifica cambia solo il tuo testo. Le prove di gioco registrate rimangono invariate.

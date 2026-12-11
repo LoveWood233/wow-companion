@@ -122,6 +122,11 @@ export class CompanionLevelHistory {
     return this.loading
   }
 
+  /** The offline journal only needs these labels, not the player's full level history. */
+  characterNames() {
+    return this.history.characters.map(({ account, guid, name, realm, lastSeen }) => ({ account, guid, name, realm, lastSeen }))
+  }
+
   /** Returns all saved records in receipt order without exposing mutable storage or replay cursors. */
   read(): LevelHistoryState {
     return {

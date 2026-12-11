@@ -2,27 +2,35 @@ import type { createContext } from '@moeru/eventa/adapters/electron/main'
 
 import type { DshPetLibraryState } from '../../../shared/dsh-pet-library'
 
+import process from 'node:process'
+
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 
 import { defineInvokeHandler } from '@moeru/eventa'
 import { createContext as createWindowContext } from '@moeru/eventa/adapters/electron/main'
-import { app, BrowserWindow, dialog, ipcMain, net, protocol } from 'electron'
+import { app, BrowserWindow, ipcMain, protocol } from 'electron'
 import { parse } from 'valibot'
 
-import builtinManifest from '../../../renderer/public/dsh-pet/builtin/pack.json'
+import actionManifest from '../../../shared/dsh-pet-actions.json'
 
-import { dshPetPackSchema } from '../../../shared/dsh-pet'
-import { dshPetChanged, dshPetConfigure, dshPetGet, dshPetImport } from '../../../shared/eventa/dsh-pet'
+import { dshPetManifestSchema } from '../../../shared/dsh-pet'
+import { dshPetChanged, dshPetConfigure, dshPetGet, dshPetSelectClass } from '../../../shared/eventa/dsh-pet'
 import { onAppBeforeQuit } from '../../libs/bootkit/lifecycle'
+import { DshPetClassAssets } from './dsh-pet-class-assets'
 import { DshPetLibrary } from './dsh-pet-library'
+import { serveClassWebm } from './dsh-pet-webm'
 
-/** The main process owns pack imports and serves only copied, manifest-listed animation media. */
+/** The main process restores the last observed class and serves its animation files. */
 export function setupDshPet(context: ReturnType<typeof createContext>['context']) {
-  const builtin = parse(dshPetPackSchema, { ...builtinManifest, baseUrl: './dsh-pet/builtin' })
-  const library = new DshPetLibrary(join(app.getPath('userData'), 'dsh-pet-packs'), builtin)
+  const classAssets = new DshPetClassAssets({ appPath: app.getAppPath(), resourcesPath: process.resourcesPath, executablePath: process.execPath }, parse(dshPetManifestSchema, actionManifest))
+  const library = new DshPetLibrary(join(app.getPath('userData'), 'dsh-pet-packs'), token => classAssets.select(token))
   const contexts = new WeakMap<BrowserWindow, ReturnType<typeof createWindowContext>>()
+  let publishedFingerprint: string | undefined
   function publish(state: DshPetLibraryState) {
+    const fingerprint = JSON.stringify(state)
+    if (publishedFingerprint === fingerprint)
+      return state
+    publishedFingerprint = fingerprint
     for (const window of BrowserWindow.getAllWindows()) {
       let target = contexts.get(window)
       if (!target) {
@@ -36,28 +44,17 @@ export function setupDshPet(context: ReturnType<typeof createContext>['context']
   const disposers = [
     defineInvokeHandler(context, dshPetGet, () => library.read()),
     defineInvokeHandler(context, dshPetConfigure, async request => publish(await library.configure(request))),
-    defineInvokeHandler(context, dshPetImport, async () => {
-      const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'dontAddToRecent'] })
-      if (result.canceled || !result.filePaths[0])
-        return null
-      return publish(await library.importPack(result.filePaths[0]))
-    }),
+    defineInvokeHandler(context, dshPetSelectClass, async request => publish(await library.selectClass(request))),
   ]
   protocol.handle('dsh-pet', async (request) => {
     try {
       const url = new URL(request.url)
-      if (url.host !== 'packs' || url.username || url.password || url.search || url.hash || !['GET', 'HEAD'].includes(request.method))
+      if (url.host !== 'classes' || url.username || url.password || url.search || url.hash || !['GET', 'HEAD'].includes(request.method))
         return new Response('Not Found', { status: 404 })
-      const [id, ...parts] = url.pathname.slice(1).split('/')
+      const [id, revision, ...parts] = url.pathname.slice(1).split('/')
       const file = parts.map(part => decodeURIComponent(part)).join('/')
-      const path = await library.resolveAsset(id, file)
-      const response = await net.fetch(pathToFileURL(path).href, { method: request.method, signal: request.signal })
-      return new Response(response.body, { status: response.status, headers: {
-        'Content-Type': 'video/webm',
-        'Access-Control-Allow-Origin': '*',
-        'X-Content-Type-Options': 'nosniff',
-        'Cache-Control': 'private, max-age=3600',
-      } })
+      const media = await classAssets.resolveAsset(id, revision, file)
+      return await serveClassWebm(media, request)
     }
     catch {
       return new Response('Not Found', { status: 404 })

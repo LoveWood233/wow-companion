@@ -46,13 +46,14 @@ function input(text = 'I prefer quiet adventures.', values: Partial<UserInput> =
   return { sessionId: 'chat-one', messageId: 'message-one', turnId: 'message-one', personaId: 'sylvanas', text, signal: new AbortController().signal, ...values }
 }
 
-function harness(options: { player?: Player, entries?: CompanionMemoryEntry[] } = {}) {
+function harness(options: { player?: Player, entries?: CompanionMemoryEntry[], agreements?: Options['agreements'] } = {}) {
   let current = 'player' in options ? options.player : player()
   let clock = now
   let onPlayerRead: (() => void) | undefined
   const state: CompanionMemoryState = {
     entries: options.entries ?? [entry()],
-    relationship: { personaId: 'sylvanas', points: 0, visitedLocations: [], updatedAt: now, stage: 0 },
+    personaId: 'sylvanas',
+    relationship: null,
     storageError: null,
   }
   const memory = {
@@ -65,6 +66,7 @@ function harness(options: { player?: Player, entries?: CompanionMemoryEntry[] } 
   const notify = vi.fn<Options['notify']>()
   const conversation = new CompanionMemoryConversation({
     memory,
+    agreements: options.agreements,
     notify,
     now: () => clock,
     player: () => {
@@ -101,6 +103,26 @@ function command(source: UserInput, operation = 'remember', values: { text?: str
 const call = { messages: [], toolCallId: 'memory-call' }
 
 describe('companion memory conversation authority', () => {
+  it('binds a persistent promise to the requesting owner and returns the three-slot refusal for a reply in character', async () => {
+    const agreements = { read: vi.fn().mockResolvedValue([]), change: vi.fn().mockResolvedValue('full') }
+    const test = harness({ agreements })
+    const source = input('Promise that we will return to the forest.')
+    await test.conversation.observe(source)
+    const tools = await test.conversation.tools(source)
+    const tool = tools.find(item => item.function.name === 'wow_character_agreements')!
+    const request = { operation: 'create', id: null, revision: null, title: 'Return to the forest', target: 'Forest', quote: source.text }
+    const response = await tool.execute(request, call)
+    expect(String(response)).toContain('three earlier agreements')
+    expect(tool.function.description).toContain('active companion')
+    expect(agreements.change.mock.calls[0][0].character.guid).toBe(player().snapshot.guid)
+    await tool.execute(request, call)
+    expect(agreements.change.mock.calls[1][0].command.id).toBe(agreements.change.mock.calls[0][0].command.id)
+    await tool.execute({ ...request, quote: 'invented' }, call)
+    await tool.execute({ ...request, target: 'Desert' }, call)
+    test.setPlayer(undefined)
+    await tool.execute(request, call)
+    expect(agreements.change).toHaveBeenCalledTimes(2)
+  })
   it('rejects a quote that did not occur in the current owner message', async () => {
     const test = harness()
     const source = input()

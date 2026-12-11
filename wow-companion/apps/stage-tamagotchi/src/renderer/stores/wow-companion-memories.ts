@@ -9,6 +9,7 @@ import { wowMemoryActivate, wowMemoryClaimNotice, wowMemoryClear, wowMemoryColle
 /** Window-local management state. Main owns memory writes, game evidence, and relationship rewards. */
 export const useWowCompanionMemoriesStore = defineStore('wow-companion-memories', () => {
   const personaId = shallowRef('default')
+  const character = shallowRef<MemoryCharacter>()
   const state = shallowRef<CompanionMemoryState | null>(null)
   const loading = shallowRef(false)
   const error = shallowRef(false)
@@ -26,11 +27,10 @@ export const useWowCompanionMemoriesStore = defineStore('wow-companion-memories'
   const forgetEntry = useElectronEventaInvoke(wowMemoryForget)
   const clearEntries = useElectronEventaInvoke(wowMemoryClear)
 
-  function selectPersona(persona: string) {
-    if (persona === personaId.value)
-      return
+  function selectScope(persona: string, selected?: MemoryCharacter) {
     revision++
     personaId.value = persona
+    character.value = selected
     state.value = null
     loading.value = false
     error.value = false
@@ -39,12 +39,10 @@ export const useWowCompanionMemoriesStore = defineStore('wow-companion-memories'
   async function refresh() {
     const request = ++revision
     const persona = personaId.value
-    if (state.value?.relationship.personaId !== persona)
-      state.value = null
     loading.value = true
     error.value = false
     try {
-      const result = await get({ personaId: persona })
+      const result = await readFor(persona, character.value)
       if (request === revision && persona === personaId.value)
         state.value = result
     }
@@ -60,8 +58,8 @@ export const useWowCompanionMemoriesStore = defineStore('wow-companion-memories'
 
   async function apply(operation: Promise<CompanionMemoryState>) {
     const result = await operation
-    if (result.relationship.personaId === personaId.value)
-      state.value = result
+    if (result.personaId === personaId.value)
+      await refresh()
     return result
   }
 
@@ -82,7 +80,7 @@ export const useWowCompanionMemoriesStore = defineStore('wow-companion-memories'
     loading,
     error,
     refresh,
-    selectPersona,
+    selectScope,
     readFor,
     readCapacity: (persona: string) => getCapacity({ personaId: persona }),
     setLimit: (input: SetMemoryLimit) => apply(setLimit(input)),

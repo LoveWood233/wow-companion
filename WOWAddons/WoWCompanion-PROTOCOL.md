@@ -11,6 +11,7 @@ After the login burst, ordinary screen frames carry this compact heartbeat:
 ```
 
 - `s` and `g` bind the heartbeat to the saved profile for this game window. `q` and `t` track the state sequence and heartbeat tick. `on`, `c` and `d` report online, combat and death state.
+- Optional booleans `a` (away from keyboard) and `f` (campfire buff) describe the current player. Login frames use the full names `afk` and `campfire` for these fields when space permits. An omitted key means the sender has no observation to report for that flag. The bridge exposes readable flags as `snapshot.afk` and `snapshot.campfire` for the current live screen session. A new pulse supersedes both prior observations. The character's class comes from the matched login profile.
 - `p` carries a new map or instance with `map`, `zone`, `instanceType`, `instanceID` and the paired `px` and `py` values. The location repeats for up to eight ticks. Coordinates describe the arrival sample.
 - `h` carries `id` and integer `percent` for the first readable positive health below 20% in each combat. It expires after eight ticks or when that combat ends or the character dies. Unavailable or restricted values produce no alert. [无限图鉴 wuxianwow.com · UnitHealth](https://wuxianwow.com/api/?q=UnitHealth#api)
 - `w` carries `{id,map,level,min}` when a living player enters a known Forever outdoor region below its suggested minimum. `level` is the live game observation at arrival. The bridge emits one `level_gate` event per observation ID with `playerLevel` and `minimumLevel`. Region ranges use [the OpenMap hover data](docs/wow-forever-map-level-ranges.md).
@@ -26,7 +27,20 @@ Talents use the existing trait snapshot. Professions record known recipes from l
 
 New compact heartbeats include optional `lf: true`. The bridge holds accepted snapshots across a map load for the same physical client, session and character. Receipt does not refresh the connection heartbeat. The last capture date remains available between checks. Zone changes, low health, death and acquisition still share the existing real-time transport slots.
 
-`inv`, `qlog`, `traits` and `store` keep their payload formats. The new stream uses `{v:1,kind:"archive",s,g,id,p,n,d}` with 240 raw bytes per Base64 part and up to 1,024 parts. It assembles `{v:1,session,guid,id,observedAt,section,data}` before publishing the changed section. Sections are `progress`, `reputation`, `lockouts`, `schedule`, `professions`, `achievements` and `exploration`. Money uses integer copper encoded as decimal strings. The HTTP status exposes `archive` by section, and `schedule` also populates the existing `calendar` field for first-login notices.
+`inv`, `qlog`, `traits` and `store` keep their payload formats. The new stream uses `{v:1,kind:"archive",s,g,id,p,n,d}` with 240 raw bytes per Base64 part and up to 1,024 parts. It assembles `{v:1,session,guid,id,observedAt,section,data}` before publishing the changed section. Sections are `progress`, `reputation`, `lockouts`, `schedule`, `professions`, `achievements`, `exploration` and `journal`. Money uses integer copper encoded as decimal strings. The HTTP status exposes `archive` by section, and `schedule` also populates the existing `calendar` field for first-login notices.
+
+### Character journal (Infinite 1.23.0, Retail and bridge 2.27.0)
+
+The optional `archive.journal` section carries `data.entries` with up to 12 distinct records per batch. Each record has a stable `id`, `kind`, `at`, `updatedAt`, `level`, `map`, `zone` and cumulative `deaths`. All times use Unix seconds.
+
+- An `outdoor-death` includes the local calendar `day` in YYYY-MM-DD form. The desktop groups these records by character, day and map.
+- An `instance-run` includes `instanceID`, `instanceType`, `difficultyID`, `completed` and `equipment`. Each equipment entry gives the slot, item ID and name of the last recorded replacement in that slot.
+- A five-player `party` record needs completion evidence. Its time and level describe the first confirmed clear. The desktop keeps one first clear per character and instance ID.
+- A `raid` record uses the time and level at entry. The desktop keeps one record per visit ID and accepts updates throughout the visit.
+
+The addon retains each first clear and the 72 most recent records in SavedVariables. It batches changes at least eight seconds apart. While idle, it rotates saved records through the existing transport every ten minutes. The desktop updates cumulative facts in place. Receiving the same record again does not award another interaction.
+
+Infinite also accepts verified final-boss kills in supported five-player modes. The encounter mapping is in [JournalCompletion.lua](WoWForeverCompanion/JournalCompletion.lua). The game data comes from [无限图鉴 wuxianwow.com](https://wuxianwow.com/achievement/62031).
 
 ## Weapon proficiency (Retail 2.26.0 / Infinite 1.22.0)
 

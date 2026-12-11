@@ -705,6 +705,7 @@ export function createChatOrchestratorRuntime(deps: ChatOrchestratorRuntimeDeps)
       tool_results: [],
       createdAt: now(),
       id: assistantMessageId,
+      sourceUserMessageId: roundId,
       ...(options.notice ? { proactive: { turnId: roundId, source: options.notice.source } } : {}),
     }
     // Received calls and the content of finished content calls stay here until their slices join the reply. Interrupted

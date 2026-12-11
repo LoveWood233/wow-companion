@@ -652,7 +652,7 @@ end
 
 -- One bounded revision per section. Fresh sections rotate at fragment boundaries.
 local archive, archiveCursor, archiveRevision = {}, 0, 0
-local archiveSections = { "progress", "schedule", "lockouts", "reputation", "professions", "achievements", "exploration" }
+local archiveSections = { "journal", "progress", "schedule", "lockouts", "reputation", "professions", "achievements", "exploration" }
 
 local function ArchiveDataJSON(value)
     if type(value) ~= "table" then return Value(value) end

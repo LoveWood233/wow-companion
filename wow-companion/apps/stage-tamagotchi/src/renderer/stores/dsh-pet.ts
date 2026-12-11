@@ -1,34 +1,29 @@
 import type { DshPetConfigure, DshPetLibraryState } from '../../shared/dsh-pet-library'
+import type { DshPetClassSelection } from '../../shared/wow-class-pets'
 
 import { useElectronEventaContext, useElectronEventaInvoke } from '@wow-companion/electron-vueuse'
 import { defineStore } from 'pinia'
 import { parse } from 'valibot'
 import { computed, onScopeDispose, ref, shallowRef } from 'vue'
 
-import builtinManifest from '../public/dsh-pet/builtin/pack.json'
-
-import { dshPetPackSchema } from '../../shared/dsh-pet'
 import { dshPetLibraryStateSchema } from '../../shared/dsh-pet-library'
-import { dshPetChanged, dshPetConfigure, dshPetGet, dshPetImport } from '../../shared/eventa/dsh-pet'
+import { dshPetChanged, dshPetConfigure, dshPetGet, dshPetSelectClass } from '../../shared/eventa/dsh-pet'
 
-const builtin = parse(dshPetPackSchema, { ...builtinManifest, baseUrl: './dsh-pet/builtin' })
-
-/** The bundled pack paints immediately while native persistence restores the chosen pack and scale. */
 export const useDshPetStore = defineStore('dsh-pet', () => {
   const context = useElectronEventaContext()
   const get = useElectronEventaInvoke(dshPetGet)
   const configureNative = useElectronEventaInvoke(dshPetConfigure)
-  const importNative = useElectronEventaInvoke(dshPetImport)
-  const state = shallowRef<DshPetLibraryState>({ selectedId: builtin.id, scale: 1, packs: [builtin] })
+  const selectNative = useElectronEventaInvoke(dshPetSelectClass)
+  const state = shallowRef<DshPetLibraryState>({ selectedId: 'wow-class-warrior', scale: 1, packs: [] })
   const busy = ref(false)
   const failed = ref(false)
   const initialized = ref(false)
   let loading: Promise<void> | undefined
-  const pack = computed(() => state.value.packs.find(pack => pack.id === state.value.selectedId) ?? builtin)
+  const pack = computed(() => state.value.packs.find(pack => pack.id === state.value.selectedId))
   const scale = computed(() => state.value.scale)
   const stop = context.value.on(dshPetChanged, ({ body }) => {
     try {
-      state.value = parse(dshPetLibraryStateSchema, body)
+      applyState(body)
     }
     catch {
       failed.value = true
@@ -36,10 +31,23 @@ export const useDshPetStore = defineStore('dsh-pet', () => {
   })
   onScopeDispose(stop)
 
+  function applyState(input: unknown) {
+    const next = parse(dshPetLibraryStateSchema, input)
+    const previous = state.value
+    if (JSON.stringify(next) === JSON.stringify(previous))
+      return
+    // Unchanged packs keep their identity so scale edits and native refreshes do not restart playback.
+    next.packs = next.packs.map((pack) => {
+      const existing = previous.packs.find(entry => entry.id === pack.id)
+      return existing && JSON.stringify(existing) === JSON.stringify(pack) ? existing : pack
+    })
+    state.value = next
+  }
+
   async function refresh() {
     failed.value = false
     try {
-      state.value = parse(dshPetLibraryStateSchema, await get())
+      applyState(await get())
       initialized.value = true
     }
     catch {
@@ -63,7 +71,7 @@ export const useDshPetStore = defineStore('dsh-pet', () => {
       const next = await operation()
       if (!next)
         return false
-      state.value = parse(dshPetLibraryStateSchema, next)
+      applyState(next)
       initialized.value = true
       return true
     }
@@ -80,9 +88,9 @@ export const useDshPetStore = defineStore('dsh-pet', () => {
     return update(() => configureNative(input))
   }
 
-  function importPack() {
-    return update(() => importNative())
+  function selectClass(input: DshPetClassSelection) {
+    return update(() => selectNative(input))
   }
 
-  return { state, pack, scale, busy, failed, initialized, initialize, refresh, configure, importPack }
+  return { state, pack, scale, busy, failed, initialized, initialize, refresh, configure, selectClass }
 })

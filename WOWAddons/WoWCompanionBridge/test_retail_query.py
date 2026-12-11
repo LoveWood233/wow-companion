@@ -247,7 +247,7 @@ class RetailHttpTests(unittest.TestCase):
         self.assertEqual(health["instanceId"], INSTANCE)
         self.assertEqual(health["mode"], "query-only")
         self.assertEqual(health["capabilities"], ["retail-db2"])
-        self.assertEqual(health["version"], "2.26.0")
+        self.assertEqual(health["version"], "2.27.0")
         self.assertNotIn(TOKEN, body.decode())
         self.assertIsNone(self.server.state)
 

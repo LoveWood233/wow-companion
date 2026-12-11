@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>动画预览 · 魔兽陪伴精灵</title>
+  <style>
+    :root { color-scheme: light; font-family: "Microsoft YaHei", system-ui, sans-serif; color: #24342d; background: #f4f4ee; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(860px, calc(100% - 32px)); margin: clamp(24px, 5vh, 56px) auto; }
+    header, .actions, .controls, .player-options { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    header { justify-content: space-between; gap: 8px; margin-bottom: 18px; }
+    h1 { margin: 0; font-size: clamp(24px, 4vw, 36px); letter-spacing: -.03em; }
+    .muted { color: #52645a; font-size: 14px; margin: 0; }
+    article { overflow: hidden; border: 1px solid #cbd0c7; border-radius: 16px; background: #fffefb; }
+    .stage { background: #222a2a; position: relative; display: grid; place-items: center; padding: clamp(10px, 4vw, 34px); }
+    .stage.light { background: #eeede4; }
+    video { display: block; width: auto; max-width: 100%; height: auto; min-width: min(504px, 100%); max-height: 56vh; object-fit: contain; }
+    .message { position: absolute; margin: 0; bottom: 16px; background: #26322d; color: white; padding: 8px 12px; border-radius: 6px; }
+    .panel { padding: clamp(16px, 3vw, 24px); }
+    .fields { display: grid; grid-template-columns: 2fr 3fr; gap: 16px; }
+    .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .field > label { color: #44564b; font-size: .9rem; font-weight: 600; }
+    button, select { color: inherit; background: #fffefb; font: inherit; padding: 7px 10px; border: 1px solid #aeb9ae; border-radius: 7px; min-height: 40px; }
+    button, input { cursor: pointer; }
+    select { width: 100%; min-width: 0; }
+    .controls { justify-content: space-between; margin-top: 18px; }
+    .player-options { gap: 14px; }
+    .actions { flex-wrap: nowrap; gap: 6px; }
+    .actions > button { flex: 0 0 40px; font-size: 18px; line-height: 1; }
+    a { color: #196148; text-underline-offset: 4px; }
+    input[type=checkbox] { accent-color: #27684f; width: 17px; height: 17px; vertical-align: -3px; }
+    :focus-visible { outline: 3px solid #398363; outline-offset: 2px; }
+    footer { margin: 10px 2px 0; }
+    @media (max-width: 580px) { .fields { grid-template-columns: 1fr; gap: 12px; } .controls { gap: 10px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header><h1>陪伴精灵动画预览</h1><span id="count" class="muted"></span></header>
+    <article aria-label="动画播放器">
+      <div class="stage" id="stage">
+        <video width="504" height="288" id="player" autoplay controls playsinline muted loop></video>
+        <p id="message" class="message" role="status" hidden></p>
+      </div>
+      <div class="panel">
+        <div class="fields">
+          <div class="field">
+            <label for="group">职业或素材组</label>
+            <select id="group"></select>
+          </div>
+          <div class="field">
+            <label for="action">动作</label>
+            <div class="actions">
+              <button type="button" id="prev" aria-label="上一段" title="上一段">‹</button>
+              <select id="action"></select>
+              <button type="button" id="next" aria-label="下一段" title="下一段">›</button>
+            </div>
+          </div>
+        </div>
+        <div class="controls">
+          <div class="player-options">
+            <button type="button" id="tone">切换浅色背景</button>
+            <label><input type="checkbox" id="repeat" checked> 循环播放</label>
+          </div>
+          <a id="open-file" target="_blank" rel="noopener">打开当前 WebM</a>
+        </div>
+      </div>
+    </article>
+    <footer><output id="details" class="muted" aria-live="polite"></output></footer>
+  </main>
+  <script>
+    const standard = ["被落叶淹没","被鼠标拖拽悬空反馈","被吓一跳","变鸽子","侧身急躁跑","插茱萸赏菊","拆礼物","超大伸懒腰","晨间刷牙","吃白饭","吃冰淇淋融化","吃大闸蟹","吃饭·碗饭","吃饭团","吃饺子","吃腊八粥","吃年糕","吃青团","吃汤圆","吃糖葫芦","吃晚餐","吃午餐","吃西瓜","吃早餐","吃长寿面","吃重阳糕","吃粽子","吃Token","抽陀螺","穿针乞巧","吹笛子","吹气球","打瞌睡被惊醒","大口吃零食","待机呼吸休闲","荡秋千","点击回应-傲娇生气","点击回应-害羞惊讶","点击回应-开心跃动","点击回应-挠痒咯咯笑","点击回应-元气挥手","东张西望","动物环绕","堆雪人","放风筝","放河灯","放孔明灯","放烟花","工作状态-垂头叹气冒汗","工作状态-忙碌点按","工作状态-清点归档","工作状态-雀跃庆祝","工作状态-思考冒泡","工作状态-原地踱步张望","哈欠连天","蝴蝶蜜蜂环绕头顶开花","鲸鱼吐泡泡特效","开心小跑","可爱宅舞","蓝鲸现世","撸猫","萌化小幽灵","女仆屈膝礼仪","螃蟹走路","凭空生花","扑克魔术","期待开饭","骑木马","轻快记录","轻快摇摆舞","三球抛接","深度思考碎碎念","是啊，吃什么","收红包","涮火锅","睡觉-开始","睡觉-起来","睡觉-循环","碎碎念-擦桌碎碎念","碎碎念-对屏碎碎念","碎碎念-发呆碎碎念","讨糖南瓜灯","踢毽子","偷吃零食被抓住","玩水枪","玩游戏气急败坏","舞狮头","下五子棋","小幅度原地360度旋转展示","小提琴演奏","写代码","写福字","摇扇纳凉","用鲸鱼尾巴拍打地面","优雅女仆舞","悠闲哼歌","余额-袋空如洗","余额-分文不剩","余额-金袋叮当","余额-钱袋满溢","余额-钱袋如常","余额-数金皱眉","原地蹲下玩玩具汽车","原地漂浮踏步","原地敲击桌面互动","原地跳跃抓碎头顶物品","原地小憩沉眠","原地重力下蹲压缩","原地专心玩魔方","原地左转奔跑","照镜子","整体换装试色","中秋赏月吃月饼","装点圣诞树"];
+    const groups = {
+  "法师": null,
+  "盗贼": null,
+  "德鲁伊": null,
+  "猎人": null,
+  "牧师": null,
+  "圣骑士": null,
+  "术士": null,
+  "战士": null,
+  "萨满": [
+    "被落叶淹没",
+    "被鼠标拖拽悬空反馈",
+    "被吓一跳",
+    "变鸽子",
+    "插茱萸赏菊",
+    "拆礼物",
+    "超大伸懒腰",
+    "晨间刷牙",
+    "吃白饭",
+    "吃冰淇淋融化",
+    "吃大闸蟹",
+    "吃饺子",
+    "吃腊八粥",
+    "吃年糕",
+    "吃青团",
+    "吃汤圆",
+    "吃糖葫芦",
+    "吃晚餐",
+    "吃午餐",
+    "吃西瓜",
+    "吃早餐",
+    "吃长寿面",
+    "吃重阳糕",
+    "吃粽子",
+    "吃Token",
+    "抽陀螺",
+    "穿针乞巧",
+    "吹笛子",
+    "吹气球",
+    "打瞌睡被惊醒",
+    "大口吃零食",
+    "待机呼吸休闲",
+    "荡秋千",
+    "点击回应-傲娇生气",
+    "点击回应-害羞惊讶",
+    "点击回应-开心跃动",
+    "点击回应-挠痒咯咯笑",
+    "点击回应-元气挥手",
+    "东张西望",
+    "动物环绕",
+    "堆雪人",
+    "放风筝",
+    "放河灯",
+    "放孔明灯",
+    "放烟花",
+    "哈欠连天",
+    "蝴蝶蜜蜂环绕头顶开花",
+    "鲸鱼吐泡泡特效",
+    "可爱宅舞",
+    "蓝鲸现世",
+    "撸猫",
+    "萌化小幽灵",
+    "女仆屈膝礼仪",
+    "螃蟹走路",
+    "凭空生花",
+    "扑克魔术",
+    "骑木马",
+    "轻快记录",
+    "轻快摇摆舞",
+    "三球抛接",
+    "深度思考碎碎念",
+    "是啊，吃什么",
+    "收红包",
+    "涮火锅",
+    "讨糖南瓜灯",
+    "踢毽子",
+    "偷吃零食被抓住",
+    "玩水枪",
+    "玩游戏气急败坏",
+    "舞狮头",
+    "下五子棋",
+    "小幅度原地360度旋转展示",
+    "小提琴演奏",
+    "写代码",
+    "写福字",
+    "摇扇纳凉",
+    "用鲸鱼尾巴拍打地面",
+    "优雅女仆舞",
+    "悠闲哼歌",
+    "余额-金袋叮当",
+    "余额-钱袋满溢",
+    "原地蹲下玩玩具汽车",
+    "原地漂浮踏步",
+    "原地敲击桌面互动",
+    "原地跳跃抓碎头顶物品",
+    "原地小憩沉眠",
+    "原地重力下蹲压缩",
+    "原地专心玩魔方",
+    "原地左转奔跑",
+    "照镜子",
+    "整体换装试色",
+    "中秋赏月吃月饼",
+    "装点圣诞树"
+  ],
+  "蓝发锦袍清晰版-全量114": null,
+  "蓝发锦袍-五动作试样-20261205": [
+    "吃饭团",
+    "点击回应-元气挥手",
+    "轻快摇摆舞",
+    "五动作连播",
+    "摇扇纳凉",
+    "原地漂浮踏步"
+  ],
+  "蓝发锦袍-新版挥手试样-20261205": [
+    "点击回应-元气挥手"
+  ],
+  "拼接预览": [
+    "法师-去灰边-随机五动作-20261127-233906",
+    "术士-十个动作连播-20261203-191353",
+    "术士-五个随机动作-20261126-165724"
+  ]
+};
+    const group = document.querySelector('#group');
+    const action = document.querySelector('#action');
+    const player = document.querySelector('#player');
+    const file = document.querySelector('#open-file');
+    const details = document.querySelector('#details');
+    const message = document.querySelector('#message');
+    const tone = document.querySelector('#tone');
+    const stage = document.querySelector('#stage');
+    const count = Object.values(groups).reduce((total, items) => total + (items || standard).length, 0);
+    document.querySelector('#count').textContent = Object.keys(groups).length + ' 个素材组 · ' + count + ' 段动画';
+    for (const name of Object.keys(groups)) group.add(new Option(name, name));
+
+    function selectAction() {
+      const path = '../../../assets/video-webm/' + encodeURIComponent(group.value) + '/' + encodeURIComponent(action.value) + '.webm';
+      message.hidden = true;
+      details.textContent = '';
+      file.href = path;
+      player.setAttribute('aria-label', group.value + ' · ' + action.value);
+      player.src = path;
+      player.play().catch(() => {}); // The native controls remain available when autoplay requires a gesture.
+    }
+    function selectGroup() {
+      const previous = action.value;
+      const items = groups[group.value] || standard;
+      action.replaceChildren(...items.map(name => new Option(name, name)));
+      if (items.includes(previous)) action.value = previous;
+      else if (items.includes('放烟花')) action.value = '放烟花';
+      document.querySelector('#prev').disabled = document.querySelector('#next').disabled = items.length < 2;
+      selectAction();
+    }
+    function step(offset) {
+      const length = action.options.length;
+      action.selectedIndex = (action.selectedIndex + offset + length) % length;
+      selectAction();
+    }
+    group.addEventListener('change', selectGroup);
+    action.addEventListener('change', selectAction);
+    document.querySelector('#prev').addEventListener('click', () => step(-1));
+    document.querySelector('#next').addEventListener('click', () => step(1));
+    document.querySelector('#repeat').addEventListener('change', event => { player.loop = event.target.checked; });
+    tone.addEventListener('click', () => {
+      const light = stage.classList.toggle('light');
+      tone.textContent = light ? '切换深色背景' : '切换浅色背景';
+    });
+    player.addEventListener('loadedmetadata', () => {
+      details.value = player.videoWidth + ' × ' + player.videoHeight + ' · ' + player.duration.toFixed(2) + ' 秒';
+    });
+    player.addEventListener('error', () => {
+      details.value = '';
+      message.textContent = '无法播放「' + action.value + '」，请检查对应的 WebM 文件。';
+      message.hidden = false;
+    });
+    selectGroup();
+  </script>
+</body>
+</html>

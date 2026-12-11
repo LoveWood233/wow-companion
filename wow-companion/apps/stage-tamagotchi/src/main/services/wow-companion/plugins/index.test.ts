@@ -258,7 +258,7 @@ async function linkWorkspacePackageForPlugin(pluginDir: string, packageName: '@w
   const packageDirName = packageName.replace('@wow-companion/', '')
   const packageDir = join(pluginDir, 'node_modules', '@wow-companion', packageDirName)
   await mkdir(packageDir, { recursive: true })
-  await symlink(resolve(repoRoot, 'packages', packageDirName, 'src'), join(packageDir, 'src'), 'dir')
+  await symlink(resolve(repoRoot, 'packages', packageDirName, 'src'), join(packageDir, 'src'), process.platform === 'win32' ? 'junction' : 'dir')
 
   const exports = packageName === '@wow-companion/plugin-sdk'
     ? {

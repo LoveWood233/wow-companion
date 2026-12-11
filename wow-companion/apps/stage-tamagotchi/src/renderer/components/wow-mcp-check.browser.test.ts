@@ -98,7 +98,7 @@ describe('mCP conversation acceptance', () => {
     await expect.element(page.getByTestId('mcp-tools')).toHaveTextContent('Passed')
     await expect.element(page.getByTestId('mcp-speech')).toHaveTextContent('Not checked')
     await expect.element(page.getByRole('link', { name: url })).toHaveAttribute('href', url)
-    expect(mocks.call).toHaveBeenCalledWith({ name: 'wuxianwow::search', arguments: { query: '瑟银锭' } })
+    expect(mocks.call).toHaveBeenCalledExactlyOnceWith({ name: 'wuxianwow::search', arguments: { query: '瑟银锭' }, cachePolicy: 'bypass' })
     const record = JSON.parse(localStorage.getItem('wow-companion/mcp-acceptance-v1') ?? '{}')
     expect(record.status).toBe('untested')
     expect(Object.keys(record).sort()).toEqual(['at', 'status'])

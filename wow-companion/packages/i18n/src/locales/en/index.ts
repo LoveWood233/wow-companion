@@ -11,10 +11,12 @@ import settings from './settings.yaml'
 import stage from './stage.yaml'
 import tamagotchi from './tamagotchi'
 import wowAddons from './wow-addons.yaml'
+import wowAgreements from './wow-agreements.yaml'
 import wowBuildReference from './wow-build-reference.yaml'
 import wowBuilds from './wow-builds.yaml'
 import wowCompanion from './wow-companion.yaml'
 import wowData from './wow-data.yaml'
+import wowJournalVoice from './wow-journal-voice.yaml'
 import wowProfessions from './wow-professions.yaml'
 import wowQuestReference from './wow-quest-reference.yaml'
 import wowQuests from './wow-quests.yaml'
@@ -37,9 +39,11 @@ export default {
   'companion-errors': companionErrors,
   'companion-ui': companionUi,
   'wow-addons': wowAddons,
+  'wow-agreements': wowAgreements,
   'wow-build-reference': wowBuildReference,
   'wow-builds': wowBuilds,
   'wow-companion': wowCompanion,
+  'wow-journal-voice': wowJournalVoice,
   'wow-statistics': wowStatistics,
   'wow-data': wowData,
   'wow-professions': wowProfessions,

@@ -519,7 +519,63 @@ chatter:
   regular-scene-inherit: 'Minutes : 0 reprend le délai de base ci-dessus. Sinon, choisissez entre 2 et 30. Le nombre de combats requis reste applicable.'
   scene-description: 'Utilise les fréquences des zones extérieures et instances observées. Les zones inconnues et le JcJ utilisent les fréquences de base. Le délai ordinaire continue pendant le combat. Les captures gardent leurs propres minuteries.'
 
+event-preferences:
+  short-level_up: '{player} a atteint le niveau {level}.'
+  short-death: 'Je suis là, {player}.'
+  short-revive: 'Bon retour, {player}.'
+  equip: '{name}. {reason} Vous pouvez confirmer le changement en jeu.'
+  title: 'Réactions et tranquillité'
+  scope: 'Appliquer à'
+  current: 'Personnage sélectionné'
+  all: 'Tous les personnages'
+  level: 'Montées de niveau'
+  death: 'Mort et résurrection'
+  equipment: 'Nouvel équipement'
+  promotion: 'Paliers d’affinité'
+  inherit: 'Par défaut'
+  voice: 'Voix et bulle'
+  caption: 'Bulle seule'
+  silent: 'Consigner en silence'
+  paused: 'Conversations spontanées en pause'
+  active: 'Conversations spontanées disponibles'
+  half-hour: 'Silence pendant 30 minutes'
+  this-login: 'Silence pour cette session'
+  resume: 'Reprendre les conversations'
+journal:
+  milestone-line: '{name}, notre lien atteint le niveau {level}. J’ai envie de poursuivre cette route avec toi.'
+  allow-recall: 'Permettre à mon compagnon d’en reparler en discutant'
+  recall-save-error: 'Impossible d’enregistrer ce réglage. Réessaie.'
+  refresh: 'Actualiser le journal'
+  loading: 'Lecture du journal…'
+  title: 'Journal du personnage'
+  description: 'Retrouvez les journées passées avec votre compagnon.'
+  day: 'Date du journal'
+  unknown-character: 'Personnage sans nom'
+  empty-characters: 'Le journal est vide. Connectez un personnage du jeu pour y consigner vos aventures ensemble.'
+  empty-day: 'Aucune entrée pour cette journée.'
+  error: 'Impossible de lire le journal. Veuillez réessayer.'
+  more: 'Entrées précédentes de la journée'
+  worn-gear: 'Équipement porté pendant cette sortie'
+  companion: 'Compagnon'
+  headings:
+    level: 'Niveau gagné'
+    location: 'Première visite'
+    equipped-upgrade: 'Une amélioration d’équipement'
+    outdoor-death: 'Mort en monde ouvert'
+    party: 'Première victoire dans ce donjon'
+    raid: 'Sortie en raid'
+    selected-chat: 'Une conversation à garder'
+    promotion: 'Une étape dans votre relation'
 memory:
+  chat-journal:
+    action: 'Ajouter au journal du personnage'
+    preview: 'Ces extraits seront enregistrés dans le journal du personnage sélectionné.'
+    unavailable: 'Connectez votre personnage et votre compagnon, puis rouvrez cette option.'
+    failed: 'Impossible de lire ou d’enregistrer le journal. Vérifiez la connexion au jeu et réessayez.'
+    bound: 'Cet échange figure déjà dans le journal d’un autre personnage.'
+    saved: 'Échange ajouté au journal du personnage.'
+    duplicate: 'Cet échange figure déjà dans le journal.'
+    close: 'Fermer'
   title: Souvenirs et relation
   description: Gérez les souvenirs, les aventures partagées et la relation avec votre compagnon.
   card: 'Compagnon : {name}'
@@ -546,16 +602,16 @@ memory:
     full: 'La mémoire à long terme est pleine. Choisissez des souvenirs à oublier ou augmentez la limite avant de conserver une nouvelle préférence ou collection.'
     context-notice: "Oh, {name}… Je peux garder si peu de toi à l'esprit à la fois, mais je ferai de mon mieux pour tout retenir de toi. Les souvenirs que je n'ai pas pu évoquer cette fois restent enregistrés sur cet appareil."
     capacity-notice: "J'ai du mal à les laisser partir, {name}… Je dois oublier certains souvenirs de toi pour faire place à nos prochaines histoires. Je n'ai rien supprimé. Tu peux choisir quoi oublier, ou agrandir ma mémoire pour les conserver."
+  affinity:
+    character: 'Personnage'
+    current: 'Personnage connecté'
+    level: 'Affinité de niveau {level} sur 6'
+    progress: 'Interactions à ce niveau : {count} / {required}'
+    gate: 'Le personnage doit aussi atteindre le niveau {level}. Le compteur repart de zéro à chaque niveau d’affinité.'
+    maximum: 'Niveau d’affinité maximal atteint.'
+    empty: 'Connectez-vous avec un personnage ou sélectionnez-en un dans la liste.'
   relationship:
     title: Votre relation
-    points: 'Points de lien : {points}'
-    progress: '{points} points de lien sur {maximum}'
-    rules: 'Les passages de niveau observés ajoutent {level} points. La première visite partagée d’une carte ajoute {location}. Maximum quotidien : {maximum}. L’absence ne retire aucun point.'
-    stages:
-      '0': Première rencontre
-      '1': Familiarité
-      '2': Confiance
-      '3': Complicité
   diary:
     title: Journal d’aventure du jour
     description: Les passages de niveau et visites observés aujourd’hui, organisés localement sans autre requête au modèle.
@@ -576,7 +632,7 @@ memory:
     forget: Oublier
     confirm-forget: Confirmer l’oubli
   forget:
-    description: Oublier supprime ce souvenir. Les points de lien obtenus restent acquis.
+    description: Oublier efface ce souvenir. Le personnage conserve sa progression d’affinité.
   edit:
     label: Texte de votre souvenir
     immutable: La modification ne change que votre texte. Les données de jeu enregistrées restent intactes.
