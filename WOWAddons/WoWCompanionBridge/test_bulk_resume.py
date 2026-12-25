@@ -121,6 +121,7 @@ class BulkResumeTests(unittest.TestCase):
                 frames.append(image(parts[-1], protocol=protocol))
                 state, _, stop = self.run_frames(frames, game=game)
                 self.assertEqual(stop.observations[broken_index]["snapshot"]["tick"], 3)
+                self.assertEqual(stop.observations[broken_index]["connection"]["reason"], "grid-unreadable")
                 for index in range(broken_index, broken_index + 3):
                     self.assertEqual(stop.observations[index]["status"], "waiting")
                     self.assertIsNone(stop.observations[index]["equipmentLoadout"])

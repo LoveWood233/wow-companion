@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { platform } from 'node:process'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
@@ -85,8 +86,11 @@ describe('static asset paths', () => {
 
     const outsideFile = join(outsideRoot, 'secret.txt')
     await writeFile(outsideFile, 'secret')
-    await symlink(outsideFile, join(root, 'link-name'))
+    // Windows permits directory junctions without the file symlink privilege.
+    const windows = platform === 'win32'
+    await symlink(windows ? outsideRoot : outsideFile, join(root, 'link-name'), windows ? 'junction' : 'file')
 
-    await expect(resolveStaticAssetFilePath(root, 'link-name')).resolves.toBeUndefined()
+    const asset = windows ? 'link-name/secret.txt' : 'link-name'
+    await expect(resolveStaticAssetFilePath(root, asset)).resolves.toBeUndefined()
   })
 })

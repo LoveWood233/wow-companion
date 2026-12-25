@@ -30,8 +30,7 @@ export function createClientState(): ClientState {
 
 function createIdentity() {
   return {
-    kind: 'plugin',
-    plugin: {
+    extension: {
       id: PLUGIN_NAME,
       version: typeof packageJSON.version === 'string' ? packageJSON.version : undefined,
     },

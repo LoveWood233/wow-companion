@@ -1,6 +1,8 @@
 # 魔兽世界：无限功能支持与启用记录
 
-更新日期：2026-11-10。项目路径以[仓库根目录](../../)为准。
+更新日期为 2026-12-12。项目路径以[仓库根目录](../../)为准。
+
+无限服插件 1.24.0 与桥接 2.28.0 支持进入世界后晚开精灵、窗口遮挡诊断和恢复。角色资料按 12 个心跳补发，背包、进度与日历使用空闲分片补发。两服 Lua 与模拟窗口回放已覆盖，实际客户端表现仍待确认。
 
 本文记录游戏插件、桥接和桌面端对《魔兽世界：无限》的支持范围，以及本次启用时实际核实的结果。为保护隐私，文档不保存角色名、GUID、账号标识或密钥。
 
@@ -83,27 +85,27 @@
 
 ## 桌面陪伴精灵
 
-源码位置：`airi/apps/stage-tamagotchi/src/`。桌面版本为 `2.28.0`。以下路径均相对于该源码目录，另行注明的共享包除外。
+源码位置：`wow-companion/apps/stage-tamagotchi/src/`。桌面版本为 `2.28.0`。以下路径均相对于该源码目录，另行注明的共享包除外。
 
 | 功能 | 支持状态 | 关键实现与边界 |
 | --- | --- | --- |
-| 无限服设置与集成桥接 | 已开启并实机连通；桥接热修已应用 | `shared/wow-companion.ts:36` 定义 `retail/forever`；无限服使用独立配置、`WCF1`、端口 `18766`。`main/services/airi/wow-companion.ts:74` 原本默认关闭无限服，本次已保存为开启。无需另开独立桥接窗口。 |
+| 无限服设置与集成桥接 | 已开启并实机连通；桥接热修已应用 | `shared/wow-companion.ts:36` 定义 `retail/forever`；无限服使用独立配置、`WCF1`、端口 `18766`。`main/services/wow-companion/wow-companion.ts:74` 原本默认关闭无限服，本次已保存为开启。无需另开独立桥接窗口。 |
 | 信息页、等级时间、金币统计 | 基础快照及金币/等级基线已实机写盘；真实变化待触发 | `/settings/wow-companion-forever` 复用按 `game` 传参的设置组件。金币、等级、装备历史与角色档案按版本隔离；离线计时按真实世界时间计算。 |
 | 装备历史、全身装备与聊天上下文 | 19 槽穿戴快照已实机保存；新获取历史/实际聊天待验证 | `renderer/components/wow-companion-settings.vue:424` 挂载等级、装备、物品面板。`renderer/stores/wow-companion-loadout-context.ts` 将当前角色装备作为聊天证据；不会把别的角色或版本装备混入。 |
 | 更好装备语音与气泡、换装选择 | 条件支持；待游戏发送新装备比较结果 | `renderer/stores/wow-companion-equipment-prompt.ts:55` 统一处理两服。需要当前在线角色、有效装备比较及游戏内可确认方案；无语音时可显示文字。桌面本身不发送换装按键。 |
-| 背包与银行 SQLite 档案 | 背包 0–5 六容器 56 槽已实机保存；银行待专项验证 | `main/services/airi/wow-companion-item-storage.ts:47` 的键包含 `game/account/guid/scope/container`，查询也限制游戏版本。观察时 39 占用、17 空；物品详情缺失仍为未知，不因容器完整就编造详情。 |
+| 背包与银行 SQLite 档案 | 背包 0–5 六容器 56 槽已实机保存；银行待专项验证 | `main/services/wow-companion/wow-companion-item-storage.ts:47` 的键包含 `game/account/guid/scope/container`，查询也限制游戏版本。观察时 39 占用、17 空；物品详情缺失仍为未知，不因容器完整就编造详情。 |
 | 角色称呼、阵营种族、天赋与武器熟练度聊天上下文 | 身份/天赋/武器已接收；实际对话待验证 | 当前玩家选择与上下文都按版本和角色绑定；受限、过期或未收到的观察不能编造。武器上下文见 `renderer/stores/wow-companion-weapon-skills-context.ts`。 |
 | 结构化记忆、好感度、偏好与收藏 | 桌面源码已接入按游戏角色结算的六级好感度 | 游戏版本、账号与角色 GUID 共同确定一份好感进度。同一个角色更换精灵可以继续积累。长期偏好和收藏仍可在记忆设置中管理。 |
 | 角色手记事件 | 无限服插件 1.23.0 和桌面源码已接通，已做传输回放 | 记录升级、首次到访地图、实际穿上的提升装备、野外阵亡、五人本首通、每趟团本及主动保存的对话。规则和聊天入口见[使用说明](../README.md#角色好感度与手记)。真实客户端副本通关仍待验收。 |
 | 翻阅角色手记与性格点评 | 桌面开发版支持离线阅读和按条点评 | 右键桌宠选择「角色手记」，按游戏角色和日期翻阅。点「请精灵点评」才使用模型。收藏对话只引用这条记录中的双方摘录。 |
 | 普通主动闲聊 | 公共代码已适配；本次已开启，生成播报待触发 | `renderer/stores/wow-chatter-settings.ts:38` 与 `wow-companion.ts:644`；默认 5 分钟且 5 次脱战，稳定脱战 10 秒，有话题才生成。需聊天模型、有效语音/播放条件，受免打扰与预算规则控制。 |
-| 定时截图闲聊、用户要求“看看这个”时截图 | 条件支持；本次未启用定时截图 | `main/services/airi/wow-screen-assist-windows.ts:67` 识别 `_forever_`。需要正确游戏窗口、截图开关和可用视觉模型；不会因为基础桥接开启就自动把画面上传。 |
+| 定时截图闲聊、用户要求“看看这个”时截图 | 条件支持；本次未启用定时截图 | `main/services/wow-companion/wow-screen-assist-windows.ts:67` 识别 `_forever_`。需要正确游戏窗口、截图开关和可用视觉模型；不会因为基础桥接开启就自动把画面上传。 |
 | 换图、副本、战场到达互动 | 管线已复用；无限服逸闻资料未适配 | `renderer/stores/wow-companion.ts:908` 可按无限服地图身份触发互动；`wow-companion-location-lore.ts:202` 明确不返回无限服历史素材，因此只允许保守谈话，不能编造地图故事。 |
 | 任务助手与任务互动 | 30 条任务日志已实机收到，SDK 连接通过；应用资料查询/事件互动待专项验证 | `renderer/stores/wow-quests.ts:18` 默认无限服；无限服查无限图鉴，正式服只查当前角色任务日志。任务互动还需单独开关、对应事件及冷却条件。 |
 | 专业配方、冲级路线、材料清单、备料预算 | 无限服专属代码已适配；SDK 连接通过，专项应用查询待验收 | `renderer/stores/wow-professions.ts:53` 绑定无限服档案；`renderer/utils/wow-profession-source.ts:23` 使用无限图鉴 MCP。当前专业等级范围由用户输入，未自动遥测专业等级/已学配方；库存预算仅用 `inv source=bags`，银行为 `unknown`，SQLite 银行档案不代表备料已自动抵扣。拍卖价保留采集时间，不等于实时成交价。 |
-| 天赋、技能与指定装备解释 | 天赋/穿戴快照已实机收到；应用内解释查询待专项验证 | `airi/packages/stage-ui/src/libs/wow-build-source.ts:57` 对无限服调用 `talents/spellbook/item_usage`。资料与角色构建须核对；不自动配点，不推断最优 DPS。 |
+| 天赋、技能与指定装备解释 | 天赋/穿戴快照已实机收到；应用内解释查询待专项验证 | `wow-companion/packages/stage-ui/src/libs/wow-build-source.ts:57` 对无限服调用 `talents/spellbook/item_usage`。资料与角色构建须核对；不自动配点，不推断最优 DPS。 |
 | 资料查询、来源卡与本地知识 | 无限服代码已适配；独立 SDK 连接通过，运行中应用/聊天待验收 | 无限图鉴结果注明来源及网页；独立少量无限服本地知识与版本隔离规则已存在。桌面 MCP 连接独立于 Codex，应用新安装默认服务器列表为空。 |
-| 插件中心：无限服分类、下载与安装 | 条件支持 | `main/services/airi/wow-addons-catalog.ts:88` 与 `wow-addons-install.ts:73` 支持无限服。需 CurseForge API Key、客户端目录，以及来源实际返回的独立无限服版本类型；不以怀旧服插件包冒充无限服。 |
+| 插件中心：无限服分类、下载与安装 | 条件支持 | `main/services/wow-companion/wow-addons-catalog.ts:88` 与 `wow-addons-install.ts:73` 支持无限服。需 CurseForge API Key、客户端目录，以及来源实际返回的独立无限服版本类型；不以怀旧服插件包冒充无限服。 |
 
 ## 尚未适配或明确不提供的功能
 

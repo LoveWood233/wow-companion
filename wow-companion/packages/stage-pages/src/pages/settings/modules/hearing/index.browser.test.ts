@@ -33,6 +33,7 @@ async function renderHearing(trigger: boolean | undefined) {
   return render(HearingPage, {
     global: {
       plugins: [pinia, router, createI18n({ legacy: false, locale: 'en', messages: { en }, missingWarn: false, fallbackWarn: false })],
+      directives: { motion: {} },
       provide: trigger === undefined ? {} : { [pushToTalkTriggerKey as symbol]: trigger },
     },
   })
@@ -87,7 +88,7 @@ describe('hearing input mode', () => {
     const option = await openInputModeSelect(screen)
 
     await expect.element(option).not.toHaveAttribute('data-disabled')
-    await expect.element(option).toHaveTextContent('wow-companion listens only while you hold the Push to Talk key.')
+    await expect.element(option).toHaveTextContent('WoW Companion listens only while you hold the Push to Talk key. The microphone is open only during the hold.')
   })
 
   it('warns when the saved mode is Push to Talk and the host has no trigger', async () => {

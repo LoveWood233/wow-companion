@@ -37,7 +37,7 @@ const AuthEnvSchema = object({
   PUBLIC_URL: optional(string(), 'http://localhost:3000'),
   RESOURCE_SERVER_URL: optional(string(), 'http://localhost:3001'),
   RATE_LIMIT_TRUSTED_PROXY: optional(picklist(['railway'])),
-  AUTH_UI_URL: optional(string(), 'https://accounts.airi.build/ui'),
+  AUTH_UI_URL: optional(pipe(string(), url()), 'http://localhost:5174/ui'),
   ADDITIONAL_TRUSTED_ORIGINS: optional(AdditionalTrustedOriginsSchema, ''),
   DATABASE_URL: pipe(string(), nonEmpty('DATABASE_URL is required')),
   REDIS_URL: pipe(string(), nonEmpty('REDIS_URL is required')),

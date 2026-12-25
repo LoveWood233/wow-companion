@@ -22,7 +22,7 @@ import { createI18n } from 'vue-i18n'
 
 import ControlsIsland from './index.vue'
 
-import { electronAuthStartLogin, electronOpenSettings } from '../../../../shared/eventa'
+import { electronAuthStartLogin, electronOpenSettings, noticeWindowEventa } from '../../../../shared/eventa'
 import { wowLauncherGet } from '../../../../shared/eventa/wow-launcher'
 import { controlsIslandPlacementKey } from './use-controls-island-placement'
 
@@ -31,6 +31,7 @@ import 'virtual:uno.css'
 
 const isOutside = ref(false)
 const openSettings = vi.fn().mockResolvedValue(undefined)
+const openNotice = vi.fn().mockResolvedValue(false)
 const startSigningIn = vi.fn().mockResolvedValue(undefined)
 const authState = vi.hoisted(() => ({
   credits: { value: 0 },
@@ -51,6 +52,8 @@ vi.mock('@wow-companion/electron-vueuse', () => ({
       return vi.fn().mockResolvedValue({ supported: true, defaultTarget: 'battle-net', paths: { 'battle-net': '', 'retail': '', 'forever': '', 'classic': '' } })
     if (event === electronOpenSettings)
       return openSettings
+    if (event === noticeWindowEventa.openWindow)
+      return openNotice
     if (event === electronAuthStartLogin)
       return startSigningIn
     return vi.fn().mockResolvedValue(false)
@@ -148,6 +151,34 @@ beforeEach(() => {
 })
 
 describe('controls Island overflow', () => {
+  it.each([null, 'false', 'true'])('toggles auto hide directly with the previous notice preference set to %s', async (priorNotice) => {
+    const setting = 'controls-island/fade-on-hover-enabled'
+    const previousNotice = 'preferences/dont-show-it-again/notice/fade-on-hover'
+    const resetStorage = () => {
+      localStorage.removeItem(setting)
+      localStorage.removeItem(previousNotice)
+    }
+    resetStorage()
+    onTestFinished(resetStorage)
+    if (priorNotice !== null)
+      localStorage.setItem(previousNotice, priorNotice)
+    openNotice.mockClear()
+
+    const { i18n, screen } = mountControlsIsland('bottom-right')
+    await screen.getByLabelText(i18n.global.t('tamagotchi.stage.controls-island.expand'), { exact: true }).click()
+    const enable = screen.getByLabelText('Auto hide', { exact: true })
+    const disable = screen.getByLabelText('Always show', { exact: true })
+    await enable.click()
+    await expect.element(disable).toBeVisible()
+    expect(localStorage.getItem(setting)).toBe('true')
+    await disable.click()
+    await expect.element(enable).toBeVisible()
+    expect(localStorage.getItem(setting)).toBe('false')
+    await enable.click()
+    await expect.element(disable).toBeVisible()
+    expect(openNotice).not.toHaveBeenCalled()
+  })
+
   it.each(docks.flatMap(dock => (['en', 'zh-Hans'] as const).map(locale => ({ dock, locale }))))('shows the full expanded menu at the native minimum width for $dock in $locale', async ({ dock, locale }) => {
     await page.viewport(204, 308)
     const { i18n, screen } = mountControlsIsland(dock, 'large')

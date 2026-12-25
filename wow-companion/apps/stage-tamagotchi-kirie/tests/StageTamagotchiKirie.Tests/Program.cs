@@ -289,14 +289,6 @@ internal static class Program
 
     private static void TestsRendererUrlFollowerRuntime()
     {
-        // ROOT CAUSE:
-        //
-        // Chat already used the minimal follower runtime. Notice still booted the
-        // full Stage runtime, so a second CEF WebView started orchestrator work
-        // and competed with software OSR compositing of the main Live2D stage.
-        //
-        // We fixed this by keeping Settings and developer windows on the full
-        // follower runtime, and by giving Notice the same minimal runtime as Chat.
         const string baseUrl = "http://127.0.0.1:5173/";
 
         AssertEqual(
@@ -312,9 +304,9 @@ internal static class Program
             RendererUrl.ForMinimalFollowerRoute(baseUrl, "/spotlight"),
             "spotlight minimal follower URL");
         AssertEqual(
-            "http://127.0.0.1:5173/?stage-runtime=minimal&synced-leader=false#/notice?id=one",
-            RendererUrl.ForMinimalFollowerRoute(baseUrl, "/notice?id=one"),
-            "notice minimal follower URL");
+            "http://127.0.0.1:5173/?stage-runtime=minimal&synced-leader=false#/chat?id=one",
+            RendererUrl.ForMinimalFollowerRoute(baseUrl, "/chat?id=one"),
+            "chat follower URL with query");
     }
 
     private static void TestsCefInspectorTargetSelection()
@@ -411,7 +403,7 @@ internal static class Program
         using var request = new HttpRequestMessage(
             HttpMethod.Get,
             $"http://127.0.0.1:{server.Port}/callback?code=ok&state=state-1");
-        request.Headers.Add("Origin", "https://api.airi.build");
+        request.Headers.Add("Origin", "https://api.wow-companion.test");
         using var response = await http.SendAsync(request);
 
         AssertEqual(HttpStatusCode.OK, response.StatusCode, "relay callback status");

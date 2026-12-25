@@ -70,6 +70,127 @@ def decode_geometry(image: Image, geometry: Geometry, protocol: str) -> dict:
     return _sample(_levels(image), image.width, image.height, xs, ys, protocol)
 
 
+def _compact_axes(lines):
+    # Pixel snapping can double one complete row or column. Only try exact
+    # repeats in the binary grid, once per run, with a fixed candidate limit.
+    axis = tuple(range(64))
+    yield axis
+    repeats = 0
+    for i in range(1, 64):
+        if lines[i] == lines[i - 1] and (i == 1 or lines[i] != lines[i - 2]):
+            yield axis[:i] + tuple(range(i + 1, 65))
+            repeats += 1
+            if repeats == 4:
+                break
+
+
+def _compact_frame(levels, protocol):
+    """Recover a 64-cell grid from a 65-pixel crop, keeping all codec checks."""
+    axis = tuple(range(64))
+    try:
+        message = _sample(levels, 65, 65, axis, axis, protocol)
+        xs = ys = axis
+    except DATA_ERRORS:
+        raise
+    except FrameError as original:
+        bits = bytes(0 if z <= 96 else 1 if z >= 160 else 2 for z in levels)
+        columns = [bits[x:64 * 65:65] for x in range(64)]
+        rows = [bits[y:y + 64] for y in range(0, 64 * 65, 65)]
+        for xs in _compact_axes(columns):
+            for ys in _compact_axes(rows):
+                if xs == axis and ys == axis:
+                    continue
+                try:
+                    message = _sample(levels, 65, 65, xs, ys, protocol)
+                    break
+                except DATA_ERRORS:
+                    raise
+                except FrameError:
+                    continue
+            else:
+                continue
+            break
+        else:
+            raise original
+    # Expose only the validated grid in the bridge preview, never the margin.
+    pixels = b"".join(b"\xff\xff\xff\xff" if levels[y * 65 + x] >= 160 else b"\0\0\0\xff"
+                      for y in ys for x in xs)
+    return message, Image(pixels, 64, 64)
+
+
+class _StretchAxis:
+    """Undo bilinear mixing along one axis with a tridiagonal least-squares solve."""
+
+    def __init__(self, origin, scale, size):
+        # Extra samples keep the unknown background away from the data edges.
+        first, end = max(0, origin - 6), min(size, origin + 65 + 6)
+        self.start, self.stop = round(first * scale), round(end * scale)
+        self.offset = origin - first
+        count = end - first
+        diagonal, upper = [0.] * count, [0.] * count
+        self.weights = []
+        for pixel in range(self.start, self.stop):
+            point = (pixel + .5) / scale - .5 - first
+            index = math.floor(point)
+            right = point - index
+            left = 1 - right
+            self.weights.append((index, left, right))
+            if index >= 0:
+                diagonal[index] += left * left
+            if index + 1 < count:
+                diagonal[index + 1] += right * right
+            if 0 <= index < count - 1:
+                upper[index] += left * right
+        for i in range(count - 1):
+            upper[i] /= diagonal[i]
+            diagonal[i + 1] -= upper[i] ** 2 * diagonal[i]
+        self.upper = upper
+        self.inverse = [1 / d for d in diagonal]
+
+    def recover(self, samples):
+        values = [0.] * len(self.inverse)
+        for (index, left, right), value in zip(self.weights, samples):
+            if index < 0:
+                values[0] += right * (value - left * 128)
+            elif index + 1 == len(values):
+                values[-1] += left * (value - right * 128)
+            else:
+                values[index] += left * value
+                values[index + 1] += right * value
+        for i in range(1, len(values)):
+            values[i] -= self.upper[i - 1] * values[i - 1]
+        values[-1] *= self.inverse[-1]
+        for i in range(len(values) - 2, -1, -1):
+            values[i] = values[i] * self.inverse[i] - self.upper[i] * values[i + 1]
+        crop = values[self.offset:self.offset + 65]
+        if len(crop) == 64:
+            crop.append(128)
+        return crop
+
+
+class CompactStretch:
+    """Keep source coordinates for drag messages when Windows stretches the client."""
+
+    def __init__(self, rect, size, offset):
+        wx, wy, width, height = rect
+        self.size, self.offset = size, offset
+        self.sx, self.sy = width / size[0], height / size[1]
+        self.x = _StretchAxis(offset[0], self.sx, size[0])
+        self.y = _StretchAxis(offset[1], self.sy, size[1])
+        self.crop = (wx + self.x.start, wy + self.y.start,
+                     self.x.stop - self.x.start, self.y.stop - self.y.start)
+        self.verified = False
+
+    def read(self, capture, protocol):
+        width, height = self.crop[2:]
+        values = _levels(Image(capture.grab(*self.crop), width, height))
+        rows = [self.x.recover(values[i:i + width]) for i in range(0, len(values), width)]
+        columns = [self.y.recover(column) for column in zip(*rows)]
+        result = _compact_frame([v for row in zip(*columns) for v in row], protocol)
+        self.verified = True
+        return result
+
+
 def find_geometry(image: Image, rect: tuple[int, int, int, int], nominal: int,
                   protocol: str, *, clock=time.monotonic, budget=SEARCH_SECONDS) -> tuple[Geometry, dict] | None:
     """Look near the configured origin, with independent X/Y pitches.
@@ -199,6 +320,15 @@ class AdaptiveCaptureReader:
         except DATA_ERRORS:
             raise
         except FrameError as original:
+            if nominal == 1:
+                try:
+                    crop = Image(capture.grab(config["x"], config["y"], 65, 65), 65, 65)
+                    message, self.image = _compact_frame(_levels(crop), protocol)
+                    return message
+                except DATA_ERRORS:
+                    raise
+                except FrameError:
+                    pass
             # Addon upgrades shrink existing layouts to one pixel without moving their origin.
             # Try that exact grid before any slower search, including during search backoff.
             if nominal != 1:

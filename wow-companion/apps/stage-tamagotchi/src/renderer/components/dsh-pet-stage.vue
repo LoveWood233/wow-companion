@@ -5,11 +5,13 @@ import { onMounted, onScopeDispose, ref, watch } from 'vue'
 
 import { petAnimationFile } from '../../shared/dsh-pet'
 import { isPetCanvasTransparent } from '../utils/dsh-pet-alpha'
-import { nextPetAnimation, petAnimationUrl, petStatusAnimation, pickPetAnimation, randomCategoryAnimation } from '../utils/dsh-pet-animation'
+import { loadPetAnimation, nextPetAnimation, petStatusAnimation, pickPetAnimation, randomCategoryAnimation } from '../utils/dsh-pet-animation'
+import { PetClassRelay, preloadClassRun } from '../utils/pet-class-relay'
 import { PetVideo } from '../utils/pet-video'
 
 const props = withDefaults(defineProps<{
   pack: DshPetPack
+  classRelay?: boolean
   paused?: boolean
   sleeping?: boolean
   facing?: 'left' | 'right'
@@ -36,6 +38,11 @@ const canvas = ref<HTMLCanvasElement>()
 const direction = ref(props.facing)
 let nextFacing: 'left' | 'right' | undefined
 let clip: PetVideo | undefined
+const lifetime = new AbortController()
+let selectedRun: ReturnType<typeof preloadClassRun>
+let displayedRun: ReturnType<typeof preloadClassRun>
+let changePending = false
+let relay: PetClassRelay | undefined
 let generation = 0
 let mounted = false
 let controller: AbortController | undefined
@@ -100,6 +107,17 @@ function draw() {
     context.globalCompositeOperation = 'lighter'
     context.globalAlpha = incomingWeight
   }
+  if (relay) {
+    const landing = relay.idleWeight
+    context.globalAlpha *= 1 - landing
+    relay.draw(context, width, height)
+    if (landing === 0) {
+      context.restore()
+      return
+    }
+    context.globalCompositeOperation = 'lighter'
+    context.globalAlpha = landing
+  }
   if (direction.value === 'right') {
     context.translate(surface.width, 0)
     context.scale(-1, 1)
@@ -118,13 +136,24 @@ function frame(time: number) {
   try {
     if (clip.video.error)
       throw new Error(clip.video.error.message || 'Pet WebM playback failed')
+    if (relay) {
+      relay.elapsed += delta
+      if (relay.finished) {
+        relay.close()
+        relay = undefined
+        draw()
+        startFrames()
+        resumeActivity()
+        return
+      }
+    }
     if (interruptedFrame)
       interruptedFrame.elapsed += delta
-    if (time - lastDrawTime >= 30 || interruptedFrame) {
+    if (time - lastDrawTime >= 30 || interruptedFrame || relay) {
       draw()
       lastDrawTime = time
     }
-    if (clip.video.ended && !controller) {
+    if (clip.video.ended && !controller && !changePending) {
       advance()
       return
     }
@@ -141,6 +170,12 @@ function startFrames() {
   const video = clip?.video
   if (!mounted || !video)
     return
+  if (relay) {
+    relay.setPaused(props.paused)
+    if (!props.paused)
+      raf = requestAnimationFrame(frame)
+    return
+  }
   if (props.paused) {
     video.pause()
     return
@@ -165,8 +200,13 @@ function resize() {
   draw()
 }
 
+function playAnimation(name: string, loop = false, turn = false) {
+  if (!relay && !changePending)
+    return loadClip(name, loop, turn)
+}
+
 /** Keep the displayed frame while a replacement loads. Only the latest request can take ownership. */
-async function playAnimation(name: string, loop = false, turn = false) {
+async function loadClip(name: string, loop: boolean, turn: boolean, changingClass = false) {
   if (!mounted)
     return
   const ownGeneration = ++generation
@@ -177,21 +217,22 @@ async function playAnimation(name: string, loop = false, turn = false) {
   if (!clip)
     state.value = 'loading'
   try {
-    const response = await fetch(petAnimationUrl(props.pack, name, document.baseURI), { signal })
-    if (!response.ok)
-      throw new Error('Pet animation could not be loaded')
-    const media = await response.blob()
-    if (media.size === 0 || media.size > 64 * 1024 * 1024)
-      throw new Error('Invalid pet animation size')
+    const pack = props.pack
+    const target = selectedRun
+    const media = await loadPetAnimation(pack, name, signal)
     const next = await PetVideo.open(media, loop, signal)
+    const transition = changingClass && displayedRun && target && displayedRun.id !== target.id && !relay
+      ? await PetClassRelay.open(displayedRun, target, signal)
+      : undefined
     if (!mounted || generation !== ownGeneration || signal.aborted) {
       next.close()
+      transition?.close()
       signal.throwIfAborted()
       return
     }
     interruptedFrame = undefined
     const surface = canvas.value
-    if (clip && (!clip.video.ended || nextFacing) && surface?.width && surface.height) {
+    if (clip && (changingClass || !clip.video.ended || nextFacing) && surface?.width && surface.height) {
       const image = document.createElement('canvas')
       image.width = surface.width
       image.height = surface.height
@@ -201,6 +242,9 @@ async function playAnimation(name: string, loop = false, turn = false) {
         interruptedFrame = { image, elapsed: 0 }
       }
     }
+    relay?.close()
+    relay = transition
+    displayedRun = target
     clip?.close()
     clip = next
     if (nextFacing) {
@@ -213,10 +257,17 @@ async function playAnimation(name: string, loop = false, turn = false) {
     state.value = 'mounted'
     draw()
     startFrames()
+    if (changingClass) {
+      changePending = false
+      if (!relay)
+        resumeActivity()
+    }
   }
   catch (error) {
-    if (mounted && generation === ownGeneration && !pending.signal.aborted)
+    if (mounted && generation === ownGeneration && !pending.signal.aborted) {
+      changePending = false
       emit('error', error instanceof Error ? error : new Error('Pet animation failed'))
+    }
   }
   finally {
     if (controller === pending)
@@ -243,6 +294,8 @@ function playCampfire() {
 }
 
 function playAmbientAnimation(advancePreview = false) {
+  if (changePending || relay)
+    return
   if (props.sleeping || gameAfk) {
     // Packs without a sleep sequence can still rest while the character is away.
     void playAnimation(pickPetAnimation(props.pack.animations.idle, current)!, true)
@@ -284,7 +337,7 @@ function advance() {
 }
 
 function setSleeping(value: boolean) {
-  if (pointer?.dragging)
+  if (pointer?.dragging || relay || changePending)
     return
   if (value) {
     if (sleepPhase === 'start' || sleepPhase === 'loop')
@@ -307,25 +360,55 @@ function setSleeping(value: boolean) {
   }
 }
 
-function retry() {
-  emit('reset')
-  generation++
-  controller?.abort()
-  cancelAnimationFrame(raf)
-  clip?.close()
-  clip = undefined
-  interruptedFrame = undefined
-  const surface = canvas.value
-  surface?.getContext('2d')?.clearRect(0, 0, surface.width, surface.height)
+function resetActions() {
   current = ''
   nextFacing = undefined
   turnsAfterClip = false
-  releasePointer()
   sleepPhase = 'awake'
   sleepSet = undefined
   campfireSequence = []
   campfireIndex = 0
   previousRun = ''
+}
+
+function resumeActivity() {
+  if (props.sleeping || gameAfk)
+    setSleeping(true)
+  else if (props.speaking || props.thinking || gameCampfire)
+    playAmbientAnimation()
+}
+
+function startClassChange() {
+  resetActions()
+  void loadClip(props.pack.animations.idle[0]!, false, false, true)
+}
+
+function selectPack() {
+  selectedRun = props.classRelay ? preloadClassRun(props.pack, lifetime.signal) : undefined
+  if (!clip || !selectedRun || !displayedRun) {
+    retry()
+    return
+  }
+  changePending = true
+  if (!pointer?.dragging)
+    startClassChange()
+}
+
+function retry() {
+  emit('reset')
+  generation++
+  controller?.abort()
+  cancelAnimationFrame(raf)
+  relay?.close()
+  relay = undefined
+  changePending = false
+  clip?.close()
+  clip = undefined
+  interruptedFrame = undefined
+  const surface = canvas.value
+  surface?.getContext('2d')?.clearRect(0, 0, surface.width, surface.height)
+  resetActions()
+  releasePointer()
   if ((props.sleeping || gameAfk) && props.pack.animations.sleep?.length)
     setSleeping(true)
   else
@@ -359,8 +442,15 @@ function startDragging() {
   window.clearTimeout(pointer.holdTimer)
   pointer.dragging = true
   const name = pickPetAnimation(props.pack.animations.drag)
-  if (name)
-    void playAnimation(name, true)
+  if (name) {
+    if (relay) {
+      cancelAnimationFrame(raf)
+      relay.close()
+      relay = undefined
+    }
+    changePending = false
+    void loadClip(name, true, false)
+  }
 }
 
 function pointerMove(event: PointerEvent) {
@@ -390,6 +480,10 @@ function finishGesture(event: PointerEvent | FocusEvent) {
     return
   const { dragging, canActivate } = pointer
   releasePointer()
+  if (dragging && changePending) {
+    startClassChange()
+    return
+  }
   if (!dragging) {
     if (canActivate && event.type === 'pointerup')
       activate()
@@ -425,7 +519,7 @@ function activate() {
     void playAnimation(name)
 }
 
-watch(() => props.pack, () => retry())
+watch(() => props.pack, selectPack)
 watch(() => props.facing, (value) => {
   nextFacing = undefined
   direction.value = value
@@ -467,7 +561,9 @@ watch(() => props.gameActivity, (activity) => {
     setSleeping(false)
     return
   }
-  if ((changedPlayer || previousCampfire !== gameCampfire) && sleepPhase === 'awake' && !pointer?.dragging) {
+  // The new login can arrive before its pack. Let the current action run until the handoff.
+  const restartActivity = previousCampfire !== gameCampfire || (changedPlayer && (previousAfk || gameCampfire))
+  if (restartActivity && sleepPhase === 'awake' && !pointer?.dragging) {
     campfireSequence = []
     campfireIndex = 0
     playAmbientAnimation()
@@ -504,12 +600,14 @@ onMounted(() => {
   window.addEventListener('pointerup', finishGesture)
   window.addEventListener('blur', finishGesture)
   resize()
-  retry()
+  selectPack()
 })
 onScopeDispose(() => {
   mounted = false
   generation++
   controller?.abort()
+  lifetime.abort()
+  relay?.close()
   cancelAnimationFrame(raf)
   observer?.disconnect()
   window.removeEventListener('pointerup', finishGesture)

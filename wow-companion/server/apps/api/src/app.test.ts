@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { buildApp } from './app'
 
-function createTestDeps(webAppUrl = 'https://airi.moeru.ai') {
+function createTestDeps(webAppUrl = 'https://web.wow-companion.test') {
   const redisSubscriber = {
     on: vi.fn(),
     subscribe: vi.fn(async () => 1),
@@ -40,8 +40,8 @@ function createTestDeps(webAppUrl = 'https://airi.moeru.ai') {
     configKV: { getOrThrow: vi.fn(), getOptional: vi.fn(async () => 1) } as never,
     redis: redis as never,
     env: {
-      API_SERVER_URL: 'https://api.airi.build',
-      AUTH_SERVER_URL: 'https://api.airi.build',
+      API_SERVER_URL: 'https://api.wow-companion.test',
+      AUTH_SERVER_URL: 'https://api.wow-companion.test',
       WEB_APP_URL: webAppUrl,
       TEST_AUTH_TOKEN: 'test-token',
       TEST_AUTH_USER_ID: 'user-1',

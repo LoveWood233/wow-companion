@@ -12,6 +12,9 @@ import ChatHistory from './history.vue'
 
 import { getChatHistoryItemKey } from '../utils'
 
+import '@unocss/reset/tailwind.css'
+import 'virtual:uno.css'
+
 const triggerHaptic = vi.fn()
 
 vi.mock('web-haptics/vue', () => ({
@@ -169,7 +172,7 @@ describe('chat history', () => {
     await vi.waitFor(() => {
       const messageBubbles = Array.from(screen.container.querySelectorAll<HTMLElement>('.chat-message-item-container'))
       const replyBubble = messageBubbles.find(element => element.textContent?.includes('My follow-up'))
-      expect(replyBubble?.textContent).toContain('Replying to wow-companion')
+      expect(replyBubble?.textContent).toContain('Replying to WoW Companion')
       expect(replyBubble?.textContent).toContain('Earlier answer')
     })
   })
@@ -837,7 +840,7 @@ describe('chat history', () => {
         }],
         [{
           message: messages[1],
-          label: 'wow-companion',
+          label: 'WoW Companion',
         }],
       ])
     })

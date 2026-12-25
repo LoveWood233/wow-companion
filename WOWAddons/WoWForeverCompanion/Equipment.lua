@@ -84,7 +84,9 @@ local function Entries()
             itemGUID = itemGUID, quantity = quantity or 1 }
         return true
     end
-    local lastBag = Number(NUM_TOTAL_EQUIPPED_BAG_SLOTS, 0, 20) or 5
+    local lastBag = Number(NUM_TOTAL_EQUIPPED_BAG_SLOTS, 0, 20) or Number(NUM_BAG_SLOTS, 0, 20) or 5
+    local reagentBag = Enum and Enum.BagIndex and Number(Enum.BagIndex.ReagentBag, 0, 20)
+    if reagentBag and reagentBag == lastBag + 1 then lastBag = reagentBag end
     for bag = 0, lastBag do
         local slots = Number(Call(C_Container.GetContainerNumSlots, bag), 0, 200)
         if not slots then return nil end
@@ -98,7 +100,9 @@ local function Entries()
                     if type(link) == "string" and #link > 1024 then dropped = dropped + 1
                     else return nil end
                 else
-                    Add(link, bag, slot, false, Number(info.stackCount, 1, 100000) or 1)
+                    local quantity = Number(info.stackCount, 1, 2147483647)
+                    if not quantity or quantity ~= math.floor(quantity) then return nil end
+                    Add(link, bag, slot, false, quantity)
                 end
             end
         end
@@ -111,16 +115,26 @@ local function ItemType(entry)
     if not C_Item then return nil end
     local id, itemType, subtype, equipLoc, _, classID = Call(C_Item.GetItemInfoInstant, entry.link)
     id = Number(id, 1, 2147483647)
+    classID = Number(classID, 0, 100)
+    if id and not classID and equipLoc == "" then return false end
     local equipCut
     equipLoc, equipCut = Text(equipLoc)
-    classID = Number(classID, 0, 100)
-    if classID and classID ~= 2 and classID ~= 4 then return false end
-    if equipLoc == "INVTYPE_BAG" or equipLoc == "INVTYPE_QUIVER" then return false end
+    if classID and classID ~= 2 and classID ~= 4 then return false, classID end
+    if equipLoc == "INVTYPE_BAG" or equipLoc == "INVTYPE_QUIVER" then return false, classID end
     if not id or not equipLoc then return nil end
     local safeType, typeCut = Text(itemType)
     local safeSubtype, subtypeCut = Text(subtype)
     return { id = math.floor(id), type = safeType, subtype = safeSubtype, equipLoc = equipLoc,
         truncated = not not (typeCut or subtypeCut or equipCut) }
+end
+
+local function LootCategory(entry, classID)
+    if classID == 12 then return "quest" end
+    local quest = Call(C_Container.GetContainerItemQuestInfo or GetContainerItemQuestInfo, entry.bag, entry.slot)
+    if quest == true or (Readable(quest) and Public(quest.isQuestItem) == true) then return "quest" end
+    -- Gems, reagents and trade goods. Recipes and profession tools have separate classes.
+    if classID == 3 or classID == 5 or classID == 7 then return "material" end
+    return "other"
 end
 
 local function Tooltip(entry, record)
@@ -262,14 +276,21 @@ function Equipment.Scan()
     if not active then return end
     local entries = Entries()
     if not entries then return end
-    local counts, additions, fallbackEntries, representatives = {}, {}, {}, {}
+    local counts, additions, fallbackEntries, representatives, carried = {}, {}, {}, {}, {}
     for _, entry in ipairs(entries) do
         if not entry.itemGUID then fallbackLinks[entry.link] = true end
     end
     for _, entry in ipairs(entries) do
         local key = entry.itemGUID
         counts[entry.link] = (counts[entry.link] or 0) + entry.quantity
-        if not entry.inventory then representatives[entry.link] = entry end
+        if not entry.inventory and type(lootEmit) == "function" then
+            -- Stack splits and a changed link for the same item are not new loot.
+            local itemID = Number(tonumber(string.match(entry.link, "item:(%d+)")), 1, 2147483647)
+            if itemID then
+                carried[itemID] = (carried[itemID] or 0) + entry.quantity
+                representatives[itemID] = entry
+            end
+        end
         if key then
             if not fallbackLinks[entry.link] and not seen[key] and initialized and not entry.inventory then additions[#additions + 1] = entry end
             seen[key] = true
@@ -283,20 +304,22 @@ function Equipment.Scan()
         end
     end
     for link, count in pairs(counts) do maximumCounts[link] = math.max(maximumCounts[link] or 0, count) end
-    if initialized and not bankOpen and type(lootEmit) == "function" then
-        for link, entry in pairs(representatives) do
-            local gained = counts[link] - (previousCounts[link] or 0)
-            if gained > 0 and ItemType(entry) == false then
-                local itemID = tonumber(string.match(link, "item:(%d+)"))
-                if itemID then
-                    local name = Call(ItemAPI("GetItemInfo"), link) or string.match(link, "|h%[(.-)%]|h")
-                    lootEmit({ session = owner.session, guid = owner.guid, itemID = itemID, quantity = gained, name = Text(name, 96) })
+    local baselineOnly = bankOpen or previousCounts == nil
+    if initialized and not baselineOnly and type(lootEmit) == "function" then
+        for itemID, entry in pairs(representatives) do
+            local gained = carried[itemID] - (previousCounts[itemID] or 0)
+            if gained > 0 then
+                local basic, classID = ItemType(entry)
+                if basic == false then
+                    local name = Call(ItemAPI("GetItemInfo"), entry.link) or string.match(entry.link, "|h%[(.-)%]|h")
+                    lootEmit({ session = owner.session, guid = owner.guid, itemID = itemID, quantity = gained,
+                        name = Text(name, 96), category = LootCategory(entry, classID) })
                 end
             end
         end
     end
-    previousCounts = counts
-    if bankOpen then return true end
+    previousCounts = carried
+    if baselineOnly then return true end
     for _, entry in ipairs(additions) do
         local pendingCount = 0
         for _ in pairs(pending) do pendingCount = pendingCount + 1 end
@@ -489,7 +512,8 @@ function Equipment.OnEvent(event, itemID, success)
     elseif event == "PLAYER_ENTERING_WORLD" then Equipment.EnterWorld()
     elseif event == "BANKFRAME_OPENED" then bankOpen = true
     elseif event == "BANKFRAME_CLOSED" then
-        if active and bankOpen then Equipment.Scan() end
+        -- If slots are locked at close, use the next readable scan as the bank baseline.
+        if active and bankOpen and not Equipment.Scan() then previousCounts = nil end
         bankOpen = false
     elseif event == "BAG_UPDATE_DELAYED" or event == "PLAYER_EQUIPMENT_CHANGED" or event == "ITEM_PUSH" then
         if not active then return end

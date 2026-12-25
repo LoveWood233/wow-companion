@@ -1,4 +1,11 @@
 title: 魔獸陪伴精靈
+connection-details:
+  reasons:
+    window-minimized: 遊戲視窗已最小化，還原後會自動恢復讀取。
+    window-occluded: 其他視窗遮住了遊戲訊號區。移開後會自動恢復讀取。
+    grid-unreadable: 找不到清晰的遊戲網格，請檢查插件開關、顯示縮放和校準位置。
+    grid-invalid: 網格資料未通過驗證，正在自動重試。若問題持續，請檢查遊戲與插件版本。
+sync-character-profile: 已收到插件心跳，正在等候插件自動補送目前的角色資料。
 description: 一起漫遊艾澤拉斯。瞭解角色狀態，在重要時刻陪你回應。
 product:
   about-title: 關於魔獸陪伴精靈
@@ -695,6 +702,9 @@ archives:
   diagnostics: '連線診斷與擷取設定'
   activity: '事件與示範'
 fixed-notices:
+  another-level_up: '{player}，{level}級！這一刻值得我們擊個掌。'
+  another-death: '{player}，先喘口氣吧。我就在這裡陪你。'
+  another-revive: '{player}，回來啦！我們慢慢走，不趕時間。'
   level_up: '{player}，恭喜升到{level}級，你又變強了。'
   death: '{player}，這次倒下不是旅途的終點。我陪你再來。'
   revive: '{player}，歡迎回來。新的冒險還在等著我們。'
@@ -719,3 +729,67 @@ player-address:
   saved: '稱呼已儲存。'
   invalid: '請輸入 1～40 個字元，不能包含換行或控制字元。'
   conversation-hint: '也可以在對話中說「喊我小明」，直接儲存為固定稱呼。'
+blue-posts:
+  menu: '查看官方藍帖彙整資訊'
+  title: '官方藍帖彙整'
+  prompt:
+    hotfix: '最近的官方藍帖有即時修正，現在查看嗎？'
+    updates: '官方發布了新藍帖，現在查看嗎？'
+    countdown: '{seconds} 秒後關閉'
+    accept: '是'
+    dismiss: '否'
+  startup: '自上次啟動以來'
+  week: '近 7 天'
+  timezone: '北京時間'
+  updated: '更新於 {time}'
+  total: '共 {count} 項更新'
+  category:
+    all: '全部更新'
+    class: '職業改動'
+    game: '遊戲改動'
+    other: '其他消息'
+  edition:
+    all: '全部版本'
+    forever: '無限服'
+    retail: '正式服'
+    classic: '懷舊服'
+    general: '通用'
+  source:
+    all: '全部來源'
+    china: '魔獸世界中國官網'
+    news: '美服官網（英文）'
+    forums: '美服官方論壇（英文）'
+  hotfix: '即時修正'
+  original: '查看原文'
+  loading: '正在取得官方藍帖…'
+  unavailable: '無法完整取得{sources}的藍帖，部分更新可能遺漏。'
+  error: '無法載入藍帖彙整。'
+  link-error: '無法開啟藍帖原文。'
+  retry: '重試'
+  empty: '這段時間沒有新的官方藍帖。'
+  missing: '暫無可顯示的藍帖。'
+  no-match: '沒有符合篩選條件的藍帖。'
+  reset: '清除篩選條件'
+  personal:
+    title: '你的職業改動'
+    expand: '展開全部 {count} 項'
+    collapse: '收合'
+    notice: '{name}，來看看{date}藍帖裡的{className}改動。{change}'
+    notice-us: '{name}，來看看{date}美服藍帖裡的{className}改動。{change}'
+    classes:
+      WARRIOR: '戰士'
+      HUNTER: '獵人'
+      MAGE: '法師'
+      ROGUE: '盜賊'
+      PALADIN: '聖騎士'
+      WARLOCK: '術士'
+      PRIEST: '牧師'
+      DRUID: '德魯伊'
+      SHAMAN: '薩滿'
+      DEATHKNIGHT: '死亡騎士'
+      MONK: '武僧'
+      DEMONHUNTER: '惡魔獵人'
+      EVOKER: '喚能師'
+      WITCH: '魔巫'
+      SLAYER: '殺戮者'
+      INQUISITOR: '審判官'

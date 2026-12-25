@@ -3521,8 +3521,8 @@ it('keeps replayed search history on search-capable routes without a search tool
 })
 
 it('preserves native search SSE output and citation annotations', async () => {
-  const search = { type: 'web_search_call', id: 'ws-1', status: 'completed', action: { type: 'search', queries: ['wow-companion'], sources: [{ type: 'url', url: 'https://airi.moeru.ai' }] } }
-  const output = [search, { type: 'message', id: 'msg-1', role: 'assistant', content: [{ type: 'output_text', text: 'wow-companion', annotations: [{ type: 'url_citation', start_index: 0, end_index: 4, url: 'https://airi.moeru.ai', title: 'wow-companion' }] }] }]
+  const search = { type: 'web_search_call', id: 'ws-1', status: 'completed', action: { type: 'search', queries: ['wow-companion'], sources: [{ type: 'url', url: 'https://web.wow-companion.test' }] } }
+  const output = [search, { type: 'message', id: 'msg-1', role: 'assistant', content: [{ type: 'output_text', text: 'wow-companion', annotations: [{ type: 'url_citation', start_index: 0, end_index: 4, url: 'https://web.wow-companion.test', title: 'wow-companion' }] }] }]
   const result = { ...responsesResult(), output }
   const frame = `event: response.completed\ndata: ${JSON.stringify({ type: 'response.completed', response: result })}\n\n`
   const harness = responsesHarness(() => new Response(frame))

@@ -8,7 +8,7 @@
     "name": "LoveWood233",
     "url": "https://github.com/LoveWood233"
   },
-  "homepage": "https://github.com/LoveWood233/wow-airi-companion",
+  "homepage": "https://github.com/LoveWood233/wow-companion",
   "scripts": {
     "build": "kirie build",
     "dev": "kirie dev",

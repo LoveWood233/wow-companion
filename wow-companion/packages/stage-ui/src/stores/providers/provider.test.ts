@@ -154,6 +154,34 @@ describe('provider store synchronization boundary', () => {
   })
 
   // ROOT CAUSE:
+  // Availability checks await each provider in registry order. Deleting a
+  // custom instance during an earlier check left its ID in the old list.
+  // The stale lookup threw even though the next list no longer included it.
+  it('finishes provider discovery when a custom instance disappears during a check', async () => {
+    // Node lacks the browser's reportError hook used by computedAsync.
+    const reportError = vi.fn()
+    vi.stubGlobal('reportError', reportError)
+    const store = useProviderStore()
+    vi.unstubAllGlobals()
+    const configStore = useProviderConfigStore()
+    await vi.waitFor(() => {
+      expect(store.availableProvidersMetadata.map(provider => provider.id)).toContain('speech-noop')
+    })
+
+    configStore.ensureProvider('temporary-speech', 'speech-noop')
+    await nextTick()
+    await configStore.removeProvider('temporary-speech')
+    configStore.ensureProvider('remaining-speech', 'speech-noop')
+
+    await vi.waitFor(() => {
+      const available = store.availableProvidersMetadata.map(provider => provider.id)
+      expect(available).toContain('remaining-speech')
+      expect(available).not.toContain('temporary-speech')
+    })
+    expect(reportError).not.toHaveBeenCalled()
+  })
+
+  // ROOT CAUSE:
   //
   // Speech settings pages wrote defaults into the computed `configs` map before
   // provider initialization. The derived entry made `initializeProvider` skip

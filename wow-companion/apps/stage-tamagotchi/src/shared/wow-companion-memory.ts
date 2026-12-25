@@ -5,6 +5,7 @@ import type { LevelHistoryState } from './wow-companion-level-history'
 
 import { array, boolean, check, integer, literal, maxLength, maxValue, minLength, minValue, nullable, number, optional, picklist, pipe, regex, strictObject, string, trim, variant } from 'valibot'
 
+import { adventureSchema } from './wow-adventure'
 import { agreementsSchema } from './wow-agreements'
 import { gameVersionSchema } from './wow-companion'
 import { equipmentSchema } from './wow-companion-equipment'
@@ -172,6 +173,7 @@ const characterAffinitySchema = pipe(strictObject({
   ...affinityProgressFields,
   journalId: optional(identity),
   profile: optional(strictObject({ name: label, realm: label })),
+  adventure: optional(adventureSchema),
   agreements: optional(agreementsSchema),
   nodes: array(journalNodeSchema),
   promotions: array(promotionSchema),

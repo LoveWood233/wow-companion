@@ -1,108 +1,59 @@
-import type { Buffer } from 'node:buffer'
+import process, { argv, stdin } from 'node:process'
 
-import type { HookInput } from '@anthropic-ai/claude-code'
+import { text } from 'node:stream/consumers'
 
-import { argv, exit, stdin } from 'node:process'
-
-import debug from 'debug'
-
-import { Format, LogLevel, LogLevelString, useLogg } from '@guiiai/logg'
-import { Client } from '@wow-companion/server-sdk'
+import { LogLevelString, useLogg } from '@guiiai/logg'
 import { cac } from 'cac'
 
 import { name, version } from '../package.json'
-import { resolveComma, toArray } from './utils/general'
-
-interface Options {
-  config?: string
-  configLoader?: 'auto' | 'native' | 'unconfig'
-  noConfig?: boolean
-  debug?: boolean | string | string[]
-  logLevel?: LogLevelString.Log | LogLevelString.Warning | LogLevelString.Error
-  failOnWarn?: boolean
-  env?: Record<string, string>
-  quiet?: boolean
-}
-
-let logger = useLogg(name).withLogLevel(LogLevel.Log).withFormat(Format.Pretty)
+import { forwardHook } from './hook'
 
 const cli = cac('wow-companion-plugin-claude-code-cli')
+const logger = useLogg(name)
 cli.help().version(version)
 
 cli
-  .command('send', 'Pass Claude Code hook event to Channel Server', { ignoreOptionDefaultValue: true, allowUnknownOptions: true })
-  .option('-c, --config <filename>', 'Use a custom config file')
-  .option('--config-loader <loader>', 'Config loader to use: auto, native, unconfig', { default: 'auto' })
-  .option('--no-config', 'Disable config file')
-  .option('--debug [feat]', 'Show debug logs')
-  .option('-l, --logLevel <level>', 'Set log level: info, warn, error, silent')
-  .option('--fail-on-warn', 'Fail on warnings', { default: true })
-  .option('--env.* <value>', 'Define env variables')
+  .command('send', 'Read a Claude Code hook from stdin and forward user prompts')
+  .option('--debug', 'Show debug logs')
+  .option('-l, --logLevel <level>', 'Set log level: debug, info, warn, error, silent')
   .option('--quiet', 'Suppress all logs')
-  .action(async (_, flags: Options) => {
-    if (flags?.quiet) {
-      logger = logger.withLogLevel(-1 as LogLevel)
-    }
-    else {
-      logger = logger.withLogLevelString(flags?.logLevel ?? LogLevelString.Log)
-    }
-
-    async function readStdin(): Promise<string> {
-      const chunks: string[] = []
-      for await (const chunk of stdin) {
-        chunks.push((chunk as Buffer).toString('utf-8'))
-      }
-
-      return chunks.join('')
-    }
-
+  .action(async () => {
     if (stdin.isTTY) {
-      throw new Error('`send` doesn\'t work without stdin input, Claude Code hooks events are expected to be piped to this command.')
+      throw new Error('Pipe a Claude Code hook to send on stdin.')
     }
-
-    const stdinInput = await readStdin()
-    if (!stdinInput.trim()) {
-      throw new Error('`send` received empty stdin input, Claude Code hooks events are expected to be piped to this command.')
+    if (!cli.options.quiet && cli.options.logLevel !== 'silent' && (cli.options.debug || cli.options.logLevel === 'debug')) {
+      logger.withLogLevelString(LogLevelString.Debug).debug('Reading hook from stdin')
     }
-
-    const hookEvent = JSON.parse(stdinInput) as HookInput
-
-    if (hookEvent.hook_event_name === 'UserPromptSubmit') {
-      const channelServer = new Client({ name: 'proj-wow-companion:plugin-claude-code', autoConnect: false })
-      await channelServer.connect()
-
-      channelServer.send({ type: 'input:text', data: { text: hookEvent.prompt } })
-    }
+    await forwardHook(await text(stdin))
   })
 
+/**
+ * Read one hook from stdin. Report a failed delivery to the calling process.
+ *
+ * Call stack:
+ *
+ * runCLI (./run)
+ *   -> send
+ *     -> {@link forwardHook}
+ */
 export async function runCLI(): Promise<void> {
-  cli.parse(argv, { run: false })
-
-  if (cli.options.debug) {
-    let namespace: string
-    if (cli.options.debug === true) {
-      namespace = `${name}:*`
-    }
-    else {
-      // support debugging multiple flags with comma-separated list
-      namespace = resolveComma(toArray(cli.options.debug))
-        .map(v => `${name}:${v}`)
-        .join(',')
-    }
-
-    const enabled = debug.disable()
-    if (enabled)
-      namespace += `,${enabled}`
-
-    debug.enable(namespace)
-    debug(`${name}:debug`)('Debugging enabled', namespace)
-  }
-
   try {
+    cli.parse(argv, { run: false })
+    if (!cli.matchedCommand) {
+      if (cli.options.help || cli.options.version)
+        return
+      if (argv.length > 2)
+        throw new Error('Unknown command. Run --help for available commands.')
+      cli.outputHelp()
+      return
+    }
+
     await cli.runMatchedCommand()
   }
   catch (error) {
-    logger.withError(error).error('running failed')
-    exit(1)
+    if (!cli.options.quiet && cli.options.logLevel !== 'silent') {
+      logger.error(String(error))
+    }
+    process.exitCode = 1
   }
 }

@@ -1,11 +1,12 @@
 param(
     [ValidateSet('retail', 'forever')][string]$Game = 'retail',
     [ValidateRange(1, 3600)][int]$DurationSeconds = 240,
-    [ValidateRange(100, 5000)][int]$PollMilliseconds = 250
+    [ValidateRange(100, 5000)][int]$PollMilliseconds = 250,
+    [ValidateRange(1, 65535)][int]$Port
 )
 
 $ErrorActionPreference = 'Stop'
-$gamePort = if ($Game -eq 'retail') { 18765 } else { 18766 }
+$gamePort = if ($Port) { $Port } elseif ($Game -eq 'retail') { 18765 } else { 18766 }
 $statusUrl = "http://127.0.0.1:$gamePort/api/status"
 $logDirectory = Join-Path $PSScriptRoot 'logs'
 New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
@@ -22,6 +23,7 @@ try {
         $sample = [ordered]@{ observedAt = [DateTimeOffset]::Now.ToString('o'); game = $Game }
         try {
             $status = Invoke-RestMethod -Uri $statusUrl -TimeoutSec 2
+            if ($status.game -ne $Game) { throw "Bridge at $statusUrl does not match -Game $Game." }
             $sample.status = $status.status
             $sample.source = $status.source
             $sample.ageSeconds = $status.ageSeconds

@@ -25,22 +25,8 @@ pnpm -F @wow-companion/ui-server-auth build
 
 `pnpm -F @wow-companion/ui-server-auth build` writes to `apps/ui-server-auth/dist`. Vue Router owns `/ui/*`, while Vite assets are served from root `/assets-v2/*` so Cloudflare Pages can serve static files without rewriting nested asset paths. The versioned namespace moves existing clients away from previously poisoned `/assets/*` browser cache entries. Both namespaces use `Cache-Control: public, no-cache`, allowing browsers to retain files only when Pages revalidates them. `public/_redirects` scopes the SPA rewrite to `/ui/*`, and the top-level `public/404.html` keeps missing assets and other unknown paths as HTTP 404 responses.
 
-The production GitHub Actions workflow deploys this app to the Cloudflare Pages project `moeru-ai-wow-companion-auth` with separate auth-account credentials:
-
-```sh
-AUTH_CLOUDFLARE_ACCOUNT_ID=...
-AUTH_CLOUDFLARE_API_TOKEN=...
-```
-
-`apps/ui-server-auth/wrangler.toml` remains available for Workers Static Assets deployments, but production CI uses Cloudflare Pages direct upload.
-
-Production expects:
-
-```sh
-VITE_SERVER_URL=https://api.airi.build
-VITE_WEB_APP_URL=https://airi.moeru.ai/
-```
-
-The server redirects historical `/auth/*` URLs to `AUTH_UI_URL`, which defaults to `https://accounts.airi.build/ui`.
-
-The `server-dev` workflow deploys a Cloudflare Pages branch build at `https://server-dev.airi-server-auth.pages.dev/ui/`. That build sets `VITE_SERVER_URL` to `https://api-dev.airi.build`. Both auth UI builds set `VITE_WEB_APP_URL` for the verification-success destination. Local development must provide `VITE_WEB_APP_URL` too. When the server-dev auth redirect chain must stay on server-dev, set `AUTH_UI_URL` to `https://server-dev.airi-server-auth.pages.dev/ui`.
+Run the sign-in UI on port 5174 with `pnpm -F @wow-companion/ui-server-auth dev --port 5174`.
+Use the local settings from `.env.example`.
+The Auth service defaults to `http://localhost:5174/ui`.
+For deployment, set AUTH_UI_URL, VITE_SERVER_URL, VITE_WEB_APP_URL and WEB_APP_URL.
+Add your UI origins to ADDITIONAL_TRUSTED_ORIGINS on Auth and API.

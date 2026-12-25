@@ -8,6 +8,7 @@ import { dirname, join, resolve } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { companionBridgeFiles } from '../../../shared/wow-delivery'
 import { CompanionDelivery } from './wow-delivery'
 
 const mocks = vi.hoisted(() => ({ run: vi.fn(), health: vi.fn() }))
@@ -43,7 +44,7 @@ describe('companion release diagnostics', () => {
       : '3.13.2\n', stderr: '' }))
     mocks.health.mockImplementation(async (address: string) => new Response(JSON.stringify({ ok: true, service: 'wow-companion-bridge', version: '2.15.0', game: address.includes(':18766/') ? 'forever' : 'retail', protocol: address.includes(':18766/') ? 'WCF1' : 'WCP1' })))
     const contents = new Map<string, string>()
-    for (const file of ['server.py', 'capture.py', 'geometry.py', 'connection.py', 'window.py', 'protocol.py', 'state.py', 'item_storage.py', 'macro_import.py', 'macro_native.py', 'retail_query.py', 'index.html'])
+    for (const file of companionBridgeFiles)
       contents.set(`wow-companion-bridge/${file}`, file === 'server.py' ? 'VERSION = "2.15.0"\n' : 'resource')
     for (const [game, version] of [['WoWMapCompanion', '2.15.0'], ['WoWForeverCompanion', '1.13.0']]) {
       const toc = `## Version: ${version}\nCore.lua\n`
@@ -75,7 +76,7 @@ describe('companion release diagnostics', () => {
     const report = await delivery.inspect()
     expect(report.release).toBe('2.21.0')
     expect(report.app.status).toBe('passed')
-    expect(report.resources).toEqual({ status: 'passed', code: 'resources-ready', checked: 17, total: 17 })
+    expect(report.resources).toEqual({ status: 'passed', code: 'resources-ready', checked: 19, total: 19 })
     expect(report.bundledBridge.status).toBe('passed')
     expect(report.addons.forever.status).toBe('passed')
     expect(report.python.status).toBe('passed')
@@ -95,10 +96,13 @@ describe('companion release diagnostics', () => {
     expect(report.python.status).toBe('passed')
   })
 
-  it('rejects missing inventory entries and arbitrary filesystem paths', async () => {
-    manifest.files = manifest.files.filter(file => !file.path.endsWith('/window.py'))
+  it.each(['window.py', 'window_capture.py', 'grid_locator.py'])('rejects a manifest missing %s', async (module) => {
+    manifest.files = manifest.files.filter(file => !file.path.endsWith(`/${module}`))
     await saveManifest()
     expect((await delivery.inspect()).resources.status).toBe('failed')
+  })
+
+  it('rejects arbitrary filesystem paths', async () => {
     manifest.files[0]!.path = '../private.json'
     await saveManifest()
     const invalid = await delivery.inspect()

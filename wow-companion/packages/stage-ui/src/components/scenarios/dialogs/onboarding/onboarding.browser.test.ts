@@ -4,6 +4,7 @@ import type { App } from 'vue'
 import en from '@wow-companion/i18n/locales/en'
 
 import { PiniaColada } from '@pinia/colada'
+import { MotionPlugin } from '@vueuse/motion'
 import { createPinia, disposePinia } from 'pinia'
 import { createSyncedPiniaPlugin } from 'pinia-plugin-synced'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -16,6 +17,9 @@ import OnboardingDialog from './onboarding.vue'
 import StepProviderConfiguration from './step-provider-configuration.vue'
 
 import { useAuthStore } from '../../../../stores/auth'
+import { stubModuleFetch } from '../../../../stores/modules/__tests__/stub-module-fetch'
+import { useSpeechStore } from '../../../../stores/modules/speech'
+import { useWowCompanionCardStore } from '../../../../stores/modules/wow-companion-card'
 import { useOnboardingStore } from '../../../../stores/onboarding'
 import { useProviderConfigStore } from '../../../../stores/providers/config'
 import { useProviderStore } from '../../../../stores/providers/provider'
@@ -43,12 +47,17 @@ function createSyncedContext(namespace: string, leadership: LeadershipMode) {
     setup() {
       providerStore = useProviderStore()
       providerConfigStore = useProviderConfigStore()
+      if (leadership === 'leader-only') {
+        useSpeechStore()
+        useWowCompanionCardStore()
+      }
       return () => null
     },
   })
   app
     .use(createI18n({ legacy: false, locale: 'en', messages: { en } }))
     .use(pinia)
+    .use(PiniaColada)
     .mount(document.createElement('div'))
   if (!providerStore || !providerConfigStore)
     throw new Error('Provider stores did not initialize')
@@ -65,7 +74,7 @@ beforeEach(() => {
   localStorage.clear()
   // The validators, model listing, and the ping check all run against the
   // configured gateway. One stub answers every OpenAI-compatible endpoint.
-  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input: RequestInfo | URL) => {
+  stubModuleFetch(async (input: RequestInfo | URL) => {
     const url = String(input instanceof Request ? input.url : input)
     if (url.includes('/chat/completions')) {
       return Response.json({
@@ -78,7 +87,7 @@ beforeEach(() => {
       })
     }
     return Response.json({ object: 'list', data: [{ id: 'grok-4.6' }, { id: 'grok-4.5' }] })
-  }))
+  })
 })
 
 afterEach(() => {
@@ -102,7 +111,7 @@ it('keeps local onboarding available with saved cloud credentials and hides host
   const follower = createSyncedContext(namespace, 'follower-only')
   await expect.poll(() => follower.runtime.getLeaderId()).toBe(leader.runtime.participantId)
   const screen = await render(OnboardingDialog, {
-    global: { plugins: [follower.pinia, PiniaColada, createTestI18n()] },
+    global: { plugins: [follower.pinia, PiniaColada, createTestI18n(), MotionPlugin] },
   })
 
   useAuthStore(leader.pinia).token = 'saved-access-token'
@@ -121,25 +130,25 @@ it('keeps local onboarding available with saved cloud credentials and hides host
 
 // ROOT CAUSE:
 //
-// saveProviderConfiguration wrote credentials through the `configs` computed
-// projection, so the save never reached the owning synchronized state and was
-// discarded on recompute — fetchModelsForProvider then returned an empty
-// catalog ("no models available") despite validation succeeding.
-//
-// The desktop onboarding window is a sync follower; this test drives the real
-// dialog there and asserts the save reaches the leader and localStorage.
-it('persists configured credentials through the leader and loads the model list', async () => {
+// Credentials written to a computed projection disappeared on recompute.
+// Later, the wizard updated the runtime model but left the character that
+// owns the chat session unconfigured. Exercise both saves from a follower.
+it('saves the selected model on the session character before completing onboarding', async () => {
   const namespace = `onboarding-dialog:${crypto.randomUUID()}`
   const leader = createSyncedContext(namespace, 'leader-only')
   await expect.poll(() => leader.runtime.isLeader()).toBe(true)
+  const cards = useWowCompanionCardStore(leader.pinia)
+  await cards.initialize()
 
   const follower = createSyncedContext(namespace, 'follower-only')
   await expect.poll(() => follower.runtime.getLeaderId()).toBe(leader.runtime.participantId)
 
-  const configured = vi.fn()
+  // The desktop closes the wizard on this event. Capture the same selection
+  // that the chat sender will read immediately afterwards.
+  const configured = vi.fn(() => cards.getModules('default').consciousness)
   const screen = await render(OnboardingDialog, {
     props: { onConfigured: configured },
-    global: { plugins: [follower.pinia, PiniaColada, createTestI18n()] },
+    global: { plugins: [follower.pinia, PiniaColada, createTestI18n(), MotionPlugin] },
   })
 
   await screen.getByRole('button', { name: 'Configure a model provider' }).click()
@@ -180,8 +189,12 @@ it('persists configured credentials through the leader and loads the model list'
   ).toContain('grok-4.6')
   await expect.element(screen.getByText('grok-4.6')).toBeInTheDocument()
   await screen.getByText('grok-4.6', { exact: true }).click()
+  expect(configured).not.toHaveBeenCalled()
   await screen.getByRole('button', { name: 'Save and Continue' }).click()
-  expect(configured).toHaveBeenCalledOnce()
+  await expect.poll(() => configured.mock.calls.length).toBe(1)
+  const selection = { provider: providerId, model: 'grok-4.6' }
+  expect(configured).toHaveReturnedWith(selection)
+  expect(cards.getModules('default').consciousness).toEqual(selection)
 })
 
 // ROOT CAUSE:

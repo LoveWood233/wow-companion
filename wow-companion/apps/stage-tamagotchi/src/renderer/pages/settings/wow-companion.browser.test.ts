@@ -97,6 +97,7 @@ vi.mock('@wow-companion/electron-vueuse', async (importOriginal) => {
         case 'eventa:invoke:wow-memory:suppress-receive': return invokeMocks.memorySuppress
         case 'eventa:invoke:wow-memory:forget-receive': return invokeMocks.memoryForget
         case 'eventa:invoke:wow-memory:clear-receive': return invokeMocks.memoryClear
+        case 'eventa:invoke:wow-blue-posts:player-receive':
         case 'eventa:invoke:wow-journal:resolve-receive':
         case 'eventa:invoke:wow-journal:get-recall-receive': return async () => null
         case 'eventa:invoke:wow-journal:check-recall-receive':
@@ -240,12 +241,18 @@ function newEquipment(name: string, id = 1): EquipmentRecord {
   }
 }
 
-function equipmentReviewState() {
+function equipmentReviewState(verified = false) {
   const state = liveState()
   const comparison = comparisonFixture({ session: snapshot.session, guid: snapshot.guid, observedAt: now / 1000, specMatch: null, slot: 12, assessment: { verdict: 'review', reason: 'unknown_spec' } })
   Object.assign(comparison.current!, { itemID: 232349, name: 'Old ring', itemLevel: 10, equipLoc: 'INVTYPE_FINGER', complex: true })
   Object.assign(comparison.candidate, { itemID: 143902, name: '邪恶女巫玺戒', itemLevel: 19, equipLoc: 'INVTYPE_FINGER', complex: true })
   const acquisition = newEquipment(comparison.candidate.name)
+  if (verified) {
+    comparison.specMatch = true
+    comparison.assessment = { verdict: 'upgrade', reason: 'stats_upgrade' }
+    comparison.current!.complex = false
+    comparison.candidate.complex = false
+  }
   Object.assign(acquisition, { itemID: comparison.candidate.itemID, itemLevel: 19, equipLoc: 'INVTYPE_FINGER' })
   state.bridge!.equipment = [acquisition]
   state.bridge!.equipmentComparisons = [comparison]
@@ -483,6 +490,19 @@ describe('player address preferences', () => {
     await expect.poll(address).toContain('exact character name: \\"Mage\\"')
   })
 
+  it('shows the complete character name without a separator when the realm is unavailable', async () => {
+    const forever = liveState('forever')
+    if (!forever.bridge?.snapshot)
+      throw new Error('A live character is required')
+    forever.bridge.snapshot.name = 'Test Mage'
+    forever.bridge.snapshot.realm = ''
+    const { router, screen } = await renderPage(liveState(), 'zh-Hans', forever)
+    await router.push('/settings/wow-companion-forever')
+    await expect.element(screen.getByText('Test Mage', { exact: true }).first()).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('客户端开放前')
+    expect(document.body.textContent).not.toContain('Test Mage ·')
+  })
+
   it('applies new user address requests before the provider reply and reflects them in settings', async () => {
     const { companion, pinia } = await renderPage(liveState(), 'en')
     const chat = useChatStore(pinia)
@@ -560,8 +580,21 @@ describe('compact companion settings', () => {
     await expect.element(page.getByRole('button', { name: 'Save label', exact: true })).not.toBeInTheDocument()
   })
 
+  it('explains moving the in-game grid on both Chinese pages before and after opening calibration', async () => {
+    await renderPage(liveState(), 'zh-Hans', disabledForever(), false)
+    for (const game of ['魔兽世界正式服', '魔兽世界：无限']) {
+      await page.getByRole('button', { name: game, exact: true }).click()
+      await expect.element(page.getByRole('heading', { name: game, exact: true })).toBeVisible()
+      const hint = /非战斗时.+按住 Shift.+鼠标左键拖动游戏内的数据传输码.+松开左键/
+      await expect.element(page.getByText(hint)).toBeVisible()
+      await page.getByRole('button', { name: '连接诊断与采集设置', exact: true }).click()
+      await expect.element(page.getByTestId('wow-diagnostics').getByText(hint)).toBeVisible()
+    }
+  })
+
   it('mounts capture controls only after opening diagnostics', async () => {
     await renderPage(liveState(), 'en', disabledForever(), false)
+    await expect.element(page.getByText(/Hold Shift and drag the in-game grid with the left mouse button/)).toBeVisible()
     await expect.element(page.getByRole('button', { name: 'Apply calibration', exact: true })).not.toBeInTheDocument()
     await page.getByRole('button', { name: 'Connection diagnostics and capture settings', exact: true }).click()
     await expect.element(page.getByRole('button', { name: 'Apply calibration', exact: true })).toBeVisible()
@@ -894,8 +927,9 @@ async function sceneryCompanion(state = liveState()) {
   }
   // Mock the model IO boundary while retaining the actual stores, image queue, scheduling, and speech turn ownership.
   const resolveProvider = vi.spyOn(useProviderStore(result.pinia), 'getChatProviderInstance').mockResolvedValue(provider)
-  const stream = vi.spyOn(useLLM(result.pinia), 'stream').mockImplementation(async (model, _provider, _conversation, options) => {
-    const text = model === 'test-vision' ? 'A quiet forest and a distant stone tower.' : 'Mage，这片林地倒是宁静。想在这里停留片刻吗？'
+  const stream = vi.spyOn(useLLM(result.pinia), 'stream').mockImplementation(async (model, _provider, conversation, options) => {
+    const ordinary = conversation.turns.some(turn => turn.id === 'companion-task')
+    const text = model === 'test-vision' ? 'A quiet forest and a distant stone tower.' : ordinary ? 'Mage，路还长，咱们慢慢走。' : 'Mage，这片林地倒是宁静。想在这里停留片刻吗？'
     await options?.onStreamEvent?.({ type: 'text-delta', text })
   })
   invokeMocks.screenshot.mockImplementation(async ({ game }: { game: GameVersion }) => ({
@@ -1064,6 +1098,28 @@ describe('scheduled noncombat scenery conversations', () => {
     await expect.poll(() => result.companion.profiles.retail.responseState).toBe('submitted')
     await result.refreshAt(now + 121_000)
     await expect.poll(() => JSON.stringify(result.synthesize.mock.calls)).toContain('wow-idle:')
+    expect(JSON.stringify(result.synthesize.mock.calls)).toContain('路还长')
+    expect(invokeMocks.screenshot).toHaveBeenCalledTimes(1)
+  })
+
+  it('suppresses an ordinary reply that repeats an unanswered scenery question', async () => {
+    const result = await sceneryCompanion()
+    result.preferences.regularEnabled = true
+    result.preferences.regularIntervalMinutes = 2
+    result.preferences.sceneryIntervalMinutes = 2
+    await result.refreshAt(now)
+    await result.observeUntil(now + 120_000)
+    await expect.poll(() => JSON.stringify(result.synthesize.mock.calls)).toContain('wow-scenery:')
+    await expect.poll(() => result.companion.profiles.retail.responseState).toBe('submitted')
+    result.stream.mockImplementationOnce(async (_model, _provider, _conversation, options) => {
+      await options?.onStreamEvent?.({ type: 'text-delta', text: 'Mage，这片林地倒是宁静。想在这里停留片刻吗？' })
+    })
+    await result.refreshAt(now + 121_000)
+    await expect.poll(() => result.stream.mock.calls.length).toBe(3)
+    await expect.poll(() => result.companion.profiles.retail.responseState).toBe('idle')
+    expect(JSON.stringify(result.stream.mock.lastCall?.[2])).toContain('Do not ask another question')
+    expect(JSON.stringify(result.synthesize.mock.calls)).not.toContain('wow-idle:')
+    expect(result.sessions.getSessionMessages(result.sessionId).filter(message => message.role === 'assistant' && message.proactive)).toHaveLength(1)
     expect(invokeMocks.screenshot).toHaveBeenCalledTimes(1)
   })
 
@@ -1505,27 +1561,20 @@ describe('woW companion current player address', () => {
     companion.start(true)
     await companion.refresh('retail')
     expect(companion.profiles.retail.error).toBe('')
+    if (tradeoff) {
+      expect(companion.equipmentPrompt).toBeNull()
+      expect(companion.profiles.retail.state.bridge?.equipmentComparisons[0].assessment.reason).toBe('primary_upgrade_tradeoff')
+      return
+    }
     await expect.poll(() => companion.equipmentPrompt?.text).toContain('深烘拿铁')
     expect(companion.equipmentPrompt?.text).toContain('New robe')
-    if (tradeoff) {
-      expect(companion.equipmentPrompt?.text).toContain(locale === 'en' ? 'Mastery 37 → 30' : '精通 37 → 30')
-      expect(companion.equipmentPrompt?.text).toContain(locale === 'en' ? 'Intellect 10 → 12' : '智力 10 → 12')
-      expect(companion.equipmentPrompt?.text).toContain(locale === 'en' ? 'Overall benefit is not guaranteed' : '不保证综合收益更高')
-      expect(companion.equipmentPrompt?.text).not.toContain(locale === 'en' ? 'Strength 100' : '力量 100')
-      expect(companion.equipmentPrompt?.text).not.toContain(locale === 'en' ? 'clearly improve' : '明确提升')
-    }
-    else {
-      expect(companion.equipmentPrompt?.text).toContain(locale === 'en' ? 'congratulations on' : '恭喜获得')
-      expect(companion.equipmentPrompt?.text).toContain(locale === 'en' ? 'stronger' : '又变强了')
-    }
+    expect(companion.equipmentPrompt?.text).toContain(locale === 'en' ? 'congratulations on' : '恭喜获得')
+    expect(companion.equipmentPrompt?.text).toContain(locale === 'en' ? 'stronger' : '又变强了')
     expect(companion.equipmentPrompt?.text).toContain('100 → 120')
     expect(companion.equipmentPrompt?.text).not.toContain('equipment-prompt')
     expect(companion.equipmentPrompt?.text).not.toContain('ITEM_MOD_')
     expect(companion.equipmentPrompt?.phase).toBe('notice')
-    const confirmation = locale === 'en'
-      ? (tradeoff ? 'confirm the equipment change in the game.' : 'Confirm the equipment change in the game.')
-      : (tradeoff ? '在游戏内确认是否换装' : '请在游戏内确认换装')
-    expect(companion.equipmentPrompt?.text).toContain(confirmation)
+    expect(companion.equipmentPrompt?.text).toContain(locale === 'en' ? 'Confirm the equipment change in the game.' : '请在游戏内确认换装')
     expect(page.getByRole('button', { name: locale === 'en' ? 'Yes' : '好', exact: true }).query()).toBeNull()
 
     state.bridge.snapshot.guid = 'Player-next'
@@ -1883,7 +1932,7 @@ describe('woW version profiles', () => {
 
     await expect.element(page.getByRole('heading', { name: 'World of Warcraft: Forever', exact: true })).toBeInTheDocument()
     await expect.element(page.getByText('Companion disabled', { exact: true })).toBeInTheDocument()
-    await expect.element(page.getByText('This version is prepared before the client release.', { exact: false })).toBeInTheDocument()
+    await expect.element(page.getByText('This version is prepared before the client release.', { exact: false })).not.toBeInTheDocument()
     await expect.element(page.getByRole('spinbutton', { name: 'Minimum seconds between reactions' })).toHaveValue(7)
     await expect.element(page.getByRole('button', { name: 'Start demo', exact: true })).toBeDisabled()
     await page.screenshot({ path: '__screenshots__/wow-companion-forever-page.png' })
@@ -1948,6 +1997,39 @@ describe('woW version profiles', () => {
     expect(invokeMocks.demo).toHaveBeenCalledWith({ game: 'forever', request: { enabled: true, action: 'none' } })
     expect(companion.profiles.retail.state.bridge?.source).toBe('screen')
     await expect.element(page.getByText('Current money is unavailable.', { exact: false })).toBeInTheDocument()
+  })
+
+  it('saves three independent pickup switches for Forever without changing Retail', async () => {
+    const retail = liveState()
+    const forever = liveState('forever')
+    const { companion } = await renderPage(retail, 'en', forever)
+    await page.getByRole('button', { name: 'World of Warcraft: Forever', exact: true }).click()
+    const upgrade = page.getByRole('switch', { name: 'Better gear for the same slot' })
+    const materials = page.getByRole('switch', { name: 'Profession materials' })
+    const quests = page.getByRole('switch', { name: 'Quest items' })
+    await expect.element(upgrade).toBeChecked()
+    await expect.element(materials).not.toBeChecked()
+    await expect.element(quests).not.toBeChecked()
+    await upgrade.click()
+    await materials.click()
+    await quests.click()
+    const saved = structuredClone(forever)
+    Object.assign(saved.settings, { lootUpgrades: false, lootMaterials: true, lootQuestItems: true })
+    invokeMocks.setSettings.mockImplementation(async () => {
+      mockStates(retail, saved)
+      return saved
+    })
+    await page.getByRole('button', { name: 'Save preferences' }).click()
+    expect(invokeMocks.setSettings).toHaveBeenCalledWith({ game: 'forever', settings: saved.settings })
+    await expect.poll(() => companion.profiles.forever.state.settings.lootMaterials).toBe(true)
+    await page.getByRole('button', { name: 'World of Warcraft Retail', exact: true }).click()
+    await expect.element(upgrade).toBeChecked()
+    await expect.element(materials).not.toBeChecked()
+    await expect.element(quests).not.toBeChecked()
+    await page.getByRole('button', { name: 'World of Warcraft: Forever', exact: true }).click()
+    await expect.element(upgrade).not.toBeChecked()
+    await expect.element(materials).toBeChecked()
+    await expect.element(quests).toBeChecked()
   })
 
   it('keeps pending account saves and settings feedback on their original page', async () => {
@@ -2159,7 +2241,7 @@ describe('woW map coordinates', () => {
 })
 
 describe('woW equipment view and chat context', () => {
-  it.each(['en', 'zh-Hans'] as const)('shows a localized review notice without equipment choices in %s', async (locale) => {
+  it.each(['en', 'zh-Hans'] as const)('shows a localized upgrade without equipment choices in %s', async (locale) => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(now)
     const previousLocale = i18n.global.locale.value
@@ -2168,24 +2250,32 @@ describe('woW equipment view and chat context', () => {
       i18n.global.locale.value = previousLocale
       vi.useRealTimers()
     })
-    const { companion } = await renderPage(equipmentReviewState(), locale)
+    const { companion } = await renderPage(equipmentReviewState(true), locale)
     companion.start(true)
     await companion.refresh('retail')
 
     await expect.poll(() => companion.equipmentPrompt?.phase).toBe('review')
     expect(companion.equipmentPrompt?.text).toContain('邪恶女巫玺戒')
     expect(companion.equipmentPrompt?.text).toContain('10 → 19')
-    expect(companion.equipmentPrompt?.text).toContain(locale === 'en' ? 'does not confirm an upgrade' : '暂不能仅凭装等判断是否更好')
+    expect(companion.equipmentPrompt?.text).toContain(locale === 'en' ? 'Congratulations' : '恭喜获得')
     expect(companion.equipmentPrompt?.text).not.toContain('equipment-prompt')
     expect(companion.equipmentPrompt?.phase).toBe('review')
   })
 
-  it('speaks an acquired item review through the existing voice host without a game offer', async () => {
+  it('keeps an unknown specialization in history without a spoken review', async () => {
     const result = await speechCompanion(equipmentReviewState())
+    await result.companion.refresh('retail')
+    expect(result.companion.equipmentPrompt).toBeNull()
+    expect(result.synthesize).not.toHaveBeenCalled()
+    expect(result.companion.profiles.retail.state.bridge?.equipment?.[0].name).toBe('邪恶女巫玺戒')
+  })
+
+  it('speaks an upgrade through the existing voice host without a game offer', async () => {
+    const result = await speechCompanion(equipmentReviewState(true))
     await expect.poll(() => JSON.stringify(result.synthesize.mock.calls)).toContain('邪恶女巫玺戒')
     await expect.poll(() => result.companion.equipmentPrompt?.phase).toBe('review')
-    expect(result.companion.equipmentPrompt?.text).toContain('无法确认专精适配')
-    expect(result.companion.equipmentPrompt?.text).not.toContain('又能变强了')
+    expect(result.companion.equipmentPrompt?.text).toContain('又变强了')
+    expect(result.companion.equipmentPrompt?.text).not.toContain('请在游戏内确认换装')
     expect(result.companion.profiles.retail.state.bridge?.equipmentOffer).toBeNull()
   })
 

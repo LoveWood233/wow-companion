@@ -1,4 +1,11 @@
 title: WoW コンパニオン
+connection-details:
+  reasons:
+    window-minimized: ゲームが最小化されています。ウィンドウを元に戻すと読み取りを再開します。
+    window-occluded: 別のウィンドウがゲームのグリッドを覆っています。移動すると自動的に読み取りを再開します。
+    grid-unreadable: グリッドが見つからないか不鮮明です。アドオン、表示倍率、補正位置を確認してください。
+    grid-invalid: グリッドのデータを検証できません。自動で再試行します。問題が続く場合はゲームとアドオンのバージョンを確認してください。
+sync-character-profile: アドオンの信号を受信しました。現在のキャラクター情報が自動送信されるのを待っています。
 description: アゼロスで一緒に過ごしましょう。キャラクターの状態を読み取り、大切な瞬間に反応します。
 product:
   about-title: WoW コンパニオンについて
@@ -692,6 +699,9 @@ archives:
   diagnostics: '接続診断とキャプチャ設定'
   activity: 'イベントとデモ'
 fixed-notices:
+  another-level_up: '{player}、レベル{level}だね！ ハイタッチしよう！'
+  another-death: '{player}、ひと息つこう。ちゃんとそばにいるよ。'
+  another-revive: 'おかえり、{player}！ 焦らずゆっくり行こう。'
   level_up: '{player}、レベル{level}おめでとう。また強くなったね。'
   death: '{player}、倒れても旅は終わらないよ。次も一緒に挑もう。'
   revive: 'おかえり、{player}。新しい冒険が待っているよ。'
@@ -716,3 +726,67 @@ player-address:
   saved: '名前を保存しました。'
   invalid: '改行や制御文字を含まない1～40文字で入力してください。'
   conversation-hint: 'チャットで「call me Alex」と伝えて、固定のカスタム名を保存することもできます。'
+blue-posts:
+  menu: '公式ブルーポストのまとめを見る'
+  title: '公式ブルーポスト'
+  prompt:
+    hotfix: '公式ブルーポストにホットフィックス情報が届きました。今すぐ確認しますか？'
+    updates: '新しい公式ブルーポストが届きました。今すぐ確認しますか？'
+    countdown: '{seconds}秒後に閉じます'
+    accept: 'はい'
+    dismiss: 'いいえ'
+  startup: '前回の起動以降'
+  week: '直近7日間'
+  timezone: '北京時間'
+  updated: '最終更新 {time}'
+  total: '更新 {count}件'
+  category:
+    all: 'すべて'
+    class: 'クラスの変更'
+    game: 'ゲームの変更'
+    other: 'その他のニュース'
+  edition:
+    all: '全バージョン'
+    forever: 'Forever'
+    retail: 'リテール'
+    classic: 'クラシック'
+    general: '共通'
+  source:
+    all: 'すべての配信元'
+    china: '中国版公式サイト'
+    news: '米国公式サイト（英語）'
+    forums: '米国公式フォーラム（英語）'
+  hotfix: 'ホットフィックス'
+  original: '原文を見る'
+  loading: '公式ブルーポストを取得しています…'
+  unavailable: '{sources}の投稿をすべて取得できませんでした。一部の更新が表示されない場合があります。'
+  error: 'まとめを読み込めませんでした。'
+  link-error: '元の投稿を開けませんでした。'
+  retry: '再試行'
+  empty: 'この期間に新しい公式投稿はありません。'
+  missing: '表示できる投稿はありません。'
+  no-match: '条件に一致する投稿がありません。'
+  reset: '絞り込みを解除'
+  personal:
+    title: 'あなたのクラスの変更点'
+    expand: '全{count}件を表示'
+    collapse: '折りたたむ'
+    notice: '{name}さん、{date}の公式投稿に{className}の変更点がありました。すべての項目は「クラスの変更」で確認できます。{change}'
+    notice-us: '{name}さん、{date}の米国公式投稿に{className}の変更点がありました。すべての項目は「クラスの変更」で確認できます。{change}'
+    classes:
+      WARRIOR: 'ウォリアー'
+      HUNTER: 'ハンター'
+      MAGE: 'メイジ'
+      ROGUE: 'ローグ'
+      PALADIN: 'パラディン'
+      WARLOCK: 'ウォーロック'
+      PRIEST: 'プリースト'
+      DRUID: 'ドルイド'
+      SHAMAN: 'シャーマン'
+      DEATHKNIGHT: 'デスナイト'
+      MONK: 'モンク'
+      DEMONHUNTER: 'デーモンハンター'
+      EVOKER: 'エヴォーカー'
+      WITCH: 'ウィッチ'
+      SLAYER: 'スレイヤー'
+      INQUISITOR: 'インクイジター'

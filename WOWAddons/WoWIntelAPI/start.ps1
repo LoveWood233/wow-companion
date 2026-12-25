@@ -1,3 +1,4 @@
+param([ValidateRange(0, 65535)][int]$Port = 8765)
 $ErrorActionPreference = 'Stop'
-Set-Location -LiteralPath $PSScriptRoot
-python server.py --port 8765
+python (Join-Path $PSScriptRoot 'server.py') --port $Port
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

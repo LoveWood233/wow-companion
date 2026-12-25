@@ -1,4 +1,10 @@
-# 魔兽陪伴精灵 · WoW 插件端 2.26.0
+# 魔兽陪伴精灵 · WoW 插件端 2.28.0
+
+## 晚启动与连接恢复
+
+配套桥接为 2.28.0。进入世界后每 12 个心跳补发一次当前角色资料。先玩游戏再打开陪伴精灵时，保持传输码可见，等候自动同步即可。登录标识和脱战累计次数每 2 秒发送。背包数量、进度和服务器日历在空闲分片时段轮流补发，沿用实际采集时间，分片越多等待越久。
+
+日历可读时附带服务器时区偏移和客户端提供的下次周重置时间。接口缺失或受限时，对应字段留空。
 
 ## 后台递送与闪烁优化（2026-11-08）
 
@@ -136,22 +142,10 @@ life 单独按 5 秒过期，重复 tick 不续期，同登录的次数不得回
 
 ## 安装
 
-退出游戏，把此目录下 **八个 Lua 文件、TOC 文件**放入：
-
-```text
-World of Warcraft\_retail_\Interface\AddOns\WoWMapCompanion\
-    WoWMapCompanion.toc
-    Protocol.lua
-    Telemetry.lua
-    Money.lua
-    Equipment.lua
-    Transfer.lua
-    ConfirmEquip.lua
-    WoWMapCompanion.lua
-```
-
-README 可一起复制，`tests` 目录无需安装。已有旧版则用新版文件覆盖，并保留相同插件目录名。
-在插件列表启用“魔兽陪伴精灵 / 魔兽陪伴精灵 桥接”。更新到 2.7.0 后执行 `/reload`，并正常退出、重启 魔兽陪伴精灵 2.7.0 配套二开版本；插件、桥接与 魔兽陪伴精灵 必须同步更新以支持 `v=3`。首次安装或从更早版本升级时，完整重启游戏以加载 ConfirmEquip.lua。保留 SavedVariables，无需重新设定网格坐标或大小。
+1. 退出游戏，把 `WoWMapCompanion.toc` 和本目录内的全部 `.lua` 文件复制到 `World of Warcraft\_retail_\Interface\AddOns\WoWMapCompanion\`。
+2. 确认清单和其中列出的每个模块都直接位于此目录。无需复制 `tests` 或删除原有 SavedVariables。
+3. 启动游戏，在插件列表启用“魔兽陪伴精灵 · 正式服”，并重启配套桌面程序。
+4. 进入角色后输入 `/wowc selftest` 和 `/wowc status`，再核对桌面端的角色和地图。
 
 TOC 延用本工作区的正式服接口号 `120105, 120100`。客户端更新或其他分支必须核对实际接口号：
 `/dump select(4, GetBuildInfo())`。声明接口号并不代表已在该版本实机测试。

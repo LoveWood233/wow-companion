@@ -11,6 +11,7 @@ import { useConsciousnessStore } from '../../../../stores/modules/consciousness'
 import { RadioCardManySelect } from '../../../menu'
 
 const props = defineProps<{
+  saving?: boolean
   onNext: OnboardingStepNextHandler
   onPrevious: OnboardingStepPrevHandler
 }>()
@@ -28,6 +29,7 @@ const {
 
 <template>
   <div
+    :inert="props.saving"
     :class="[
       'min-h-0 flex min-w-0 flex-1 flex-col gap-4',
     ]"
@@ -92,8 +94,8 @@ const {
       <Button
 
         class="w-full"
-        :disabled="!activeModel"
-        :loading="isLoadingActiveProviderModels"
+        :disabled="!activeModel || props.saving"
+        :loading="isLoadingActiveProviderModels || props.saving"
         :label="t('settings.dialogs.onboarding.saveAndContinue')"
         @click="props.onNext"
       />

@@ -12,14 +12,17 @@ describe('origin utils', () => {
     expect(getTrustedOrigin('https://127.0.0.1:5273')).toBe('https://127.0.0.1:5273')
   })
 
-  it('allows the standalone auth UI origins', () => {
-    expect(getTrustedOrigin('https://accounts.airi.build')).toBe('https://accounts.airi.build')
-    expect(getTrustedOrigin('https://server-dev.airi-server-auth.pages.dev')).toBe('https://server-dev.airi-server-auth.pages.dev')
+  it('allows only configured standalone auth UI origins', () => {
+    const origins = ['https://accounts.wow-companion.test', 'https://preview.wow-companion.test']
+    for (const origin of origins) {
+      expect(getTrustedOrigin(origin)).toBe('')
+      expect(getTrustedOrigin(origin, origins)).toBe(origin)
+    }
   })
 
   it('rejects retired management UI origins', () => {
-    expect(getTrustedOrigin('https://admin.airi.build')).toBe('')
-    expect(getTrustedOrigin('https://server-dev.airi-server-admin.pages.dev')).toBe('')
+    expect(getTrustedOrigin('https://admin.wow-companion.test')).toBe('')
+    expect(getTrustedOrigin('https://admin-preview.wow-companion.test')).toBe('')
   })
 
   it('rejects private LAN Vite dev origins unless listed in ADDITIONAL_TRUSTED_ORIGINS', () => {
@@ -40,12 +43,12 @@ describe('origin utils', () => {
   it('prefers a trusted referer origin', () => {
     const request = new Request('http://localhost/api/v1/stripe/checkout', {
       headers: {
-        referer: 'https://airi.moeru.ai/settings/flux',
+        referer: 'https://web.wow-companion.test/settings/flux',
         origin: 'https://example.com',
       },
     })
 
-    expect(resolveTrustedRequestOrigin(request)).toBe('https://airi.moeru.ai')
+    expect(resolveTrustedRequestOrigin(request, ['https://web.wow-companion.test'])).toBe('https://web.wow-companion.test')
   })
 
   it('falls back to a trusted origin header when referer is missing', () => {
@@ -59,7 +62,7 @@ describe('origin utils', () => {
   })
 
   describe('resolveCheckoutRedirectBase', () => {
-    const fallback = 'https://airi.moeru.ai'
+    const fallback = 'https://web.wow-companion.test'
 
     it('prefers the trusted request origin over the fallback', () => {
       const request = new Request('http://localhost/api/v1/stripe/checkout', {

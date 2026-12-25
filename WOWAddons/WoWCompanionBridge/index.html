@@ -6,7 +6,7 @@
 <div class="eyebrow">WORLD OF WARCRAFT · LOCAL BRIDGE</div><h1 id="gameTitle">魔兽陪伴精灵 · 本机桥接</h1><p>这个页面负责连接和校准。角色的对话、声音与形象由 魔兽陪伴精灵 提供。</p>
 <div class="state-line"><span id="status" class="badge">连接中</span><span id="fresh" class="small">正在检查本机服务</span></div><div id="message" role="status"></div>
 <div class="row"><section class="panel"><h2>当前角色</h2><div class="metrics"><div class="metric"><b id="name">—</b><span>角色</span></div><div class="metric"><b id="level">—</b><span>等级</span></div><div class="metric"><b id="zone">—</b><span>所在区域</span></div></div><p id="detail">等待游戏画面中的黑白遥测网格。</p><p id="equipmentNotice" class="small">等待新装备数据。装备详情在 魔兽陪伴精灵 对应版本页面查看。</p><p id="comparisonNotice" class="small">等待装备属性比较数据。</p><h2>最近事件</h2><ul id="events" class="events"><li>尚未收到事件</li></ul></section>
-<section class="panel"><h2>画面校准</h2><p class="small">插件默认网格在游戏左上角 (8, 8)，正式服与无限服均默认每格 1 个物理像素，总占用 64×64 像素。已有校准按保存值加载；旧格宽会自动尝试识别缩小后的网格。窗口模式、多显示器或自定义位置需修改坐标。预览中应完整包含一个 64 × 64 黑白网格。装备分片轮播时图案变化是正常现象；新版每 250 毫秒轮播数据帧，采集间隔建议设为 100 毫秒。</p>
+<section class="panel"><h2>画面校准</h2><p class="small">插件默认网格在游戏左上角 (8, 8)，正式服与无限服均默认每格 1 个物理像素，总占用 64×64 像素。已有校准按保存值加载；旧格宽会自动尝试识别缩小后的网格。可以用桌宠盖住传输码。请保持游戏未最小化。小码移位后会自动重新定位，也可手动校准。预览中应完整包含一个 64 × 64 黑白网格。装备分片轮播时图案变化是正常现象；新版每 250 毫秒轮播数据帧，采集间隔建议设为 100 毫秒。</p>
 <form id="config"><div class="fields"><label>屏幕 X<input id="x" type="number" min="-32768" max="32767" value="8" required></label><label>屏幕 Y<input id="y" type="number" min="-32768" max="32767" value="8" required></label><label>每格像素<input id="cellSize" type="number" min="1" max="12" value="1" required></label><label>轮询毫秒<input id="pollMs" type="number" min="100" max="5000" value="100" required></label></div><div class="actions"><button class="primary" type="submit">保存校准</button><button type="button" id="pause">暂停采集</button><button type="button" id="previewButton">刷新预览</button></div></form><div class="preview"><img id="preview" alt="点击刷新预览查看采集区域" hidden><span id="previewHint" class="small">只采集上述网格区域，不读取游戏进程内存</span></div>
 <h2 style="margin-top:24px">显式演示</h2><p class="small">演示事件均有标记，不代表真实角色状态。退出后重新等待游戏心跳。</p><div class="actions"><button id="demo">进入演示</button><button data-action="level_up">升级</button><button data-action="zone">换区域</button><button data-action="death">死亡</button><button data-action="revive">复活</button><button data-action="combat">切换战斗</button></div></section></div>
 <p class="small">连接地址 <code id="address"></code> · <span id="protocol"></span> / CRC16 校验 · 画面超过 5 秒无新心跳自动过期 · 仅本机监听</p>
@@ -15,17 +15,108 @@ const $=id=>document.getElementById(id); let current=null, initialized=false;
 const labels={live:'真实游戏 · 已连接',stale:'画面已过期',waiting:'等待游戏',demo:'演示模式',paused:'采集已暂停'};
 const factionLabels={Alliance:'联盟',Horde:'部落',Neutral:'中立'};
 async function call(path,body){const response=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const data=await response.json();if(!response.ok)throw Error(data.error||'请求失败');return data}
-function render(data){current=data;renderEquipment(data);$('gameTitle').textContent=data.game==='forever'?'魔兽世界：无限 · 本机桥接':'魔兽世界正式服 · 本机桥接';$('address').textContent=location.origin;$('protocol').textContent=data.protocol; $('status').textContent=labels[data.status]||data.status;$('status').dataset.state=data.status;$('fresh').textContent=data.ageSeconds==null?'尚无有效心跳':`距最近心跳 ${data.ageSeconds} 秒`;$('message').textContent=data.status==='demo'?'当前展示的是演示数据':data.error||'';const s=data.snapshot;$('name').textContent=s?.name||'—';$('level').textContent=s?`${s.level} 级`:'—';$('zone').textContent=s?.zone||'—';$('detail').textContent=s?`${s.realm} · ${s.class} · ${factionLabels[s.faction]||'阵营未知'} · ${s.race||'种族未知'} · ${s.dead?'死亡':s.combat?'战斗中':'日常探索'}${data.status==='stale'?'（保留的旧状态）':''}`:'等待游戏画面中的黑白遥测网格。';$('pause').textContent=data.config.paused?'恢复采集':'暂停采集';$('demo').textContent=data.source==='demo'?'退出演示':'进入演示';if(!initialized){for(const key of ['x','y','cellSize','pollMs'])$(key).value=data.config[key];initialized=true}const list=$('events');list.replaceChildren();for(const e of [...data.events].reverse()){const li=document.createElement('li'),title=document.createElement('strong'),detail=document.createElement('span');title.textContent=(e.demo?'[演示] ':'')+e.title;detail.textContent=new Date(e.timestamp).toLocaleTimeString()+' · '+e.detail;li.append(title,detail);list.append(li)}if(!data.events.length)list.textContent='尚未收到事件'}
+const reasons = {
+  'window-missing': '未找到对应游戏窗口，请启动游戏并检查客户端版本。',
+  'window-minimized': '请恢复已最小化的游戏窗口。',
+  'window-occluded': '旧版采集器被遮挡。请更新陪伴精灵以直接采集游戏窗口。',
+  'window-hidden': '请让游戏窗口保持可见。',
+  'multiple-windows': '当前版本有多个游戏窗口，请只保留要连接的窗口。',
+  'window-changed': '游戏窗口已变化，正在重新定位。',
+  'grid-unreadable': '未发现清晰的游戏网格，请检查插件开关、缩放和校准坐标。',
+  'grid-invalid': '网格数据未通过校验，正在重试。若持续出现，请核对游戏版本和插件版本。',
+  'access-denied': '无法访问游戏窗口，请检查 Windows 进程权限。',
+  'capture-failed': '画面读取失败，请检查窗口状态。',
+  'calibration-save-failed': '无法保存新位置，原校准仍保留。请检查配置目录的写入权限。',
+  'heartbeat-stale': '游戏心跳已停止，请确认角色在线且画面正常刷新。',
+  'unsupported-platform': '真实画面采集仅支持 Windows。',
+  'window-query-failed': '暂时无法读取 Windows 游戏窗口状态。'
+}
+function statusMessage(data) {
+  if (data.source === 'demo') return '当前展示的是演示数据'
+  if (data.config.paused) return '采集已暂停，恢复后会重新读取游戏网格。'
+  return reasons[data.connection?.reason] || data.error || ''
+}
+function clearPreview() {
+  $('preview').hidden = true
+  $('preview').removeAttribute('src')
+  $('previewHint').hidden = false
+  $('previewHint').textContent = '尚无真实截图，请退出演示、恢复采集并等待游戏网格。'
+}
+function render(data) {
+  current = data
+  renderEquipment(data)
+  if (!data.frameAvailable) clearPreview()
+  else $('previewHint').textContent = '已采集到网格，点击“刷新预览”查看。'
+  $('gameTitle').textContent = data.game === 'forever' ? '魔兽世界：无限 · 本机桥接' : '魔兽世界正式服 · 本机桥接'
+  $('address').textContent = location.origin
+  $('protocol').textContent = data.protocol
+  $('status').textContent = labels[data.status] || data.status
+  $('status').dataset.state = data.status
+  $('fresh').textContent = data.ageSeconds == null ? '尚无有效心跳' : `距最近心跳 ${data.ageSeconds} 秒`
+  $('message').textContent = statusMessage(data)
+  const s = data.snapshot
+  $('name').textContent = s?.name || '—'
+  $('level').textContent = s ? `${s.level} 级` : '—'
+  $('zone').textContent = s?.zone || '—'
+  const historical = data.source !== 'demo' && data.status !== 'live'
+  $('detail').textContent = s
+    ? `${s.realm} · ${s.class} · ${factionLabels[s.faction] || '阵营未知'} · ${s.race || '种族未知'} · ${s.dead ? '死亡' : s.combat ? '战斗中' : '日常探索'}${historical ? '（保留的旧状态）' : ''}`
+    : '等待游戏画面中的黑白遥测网格。'
+  $('pause').textContent = data.config.paused ? '恢复采集' : '暂停采集'
+  $('demo').textContent = data.source === 'demo' ? '退出演示' : '进入演示'
+  if (!initialized) {
+    for (const key of ['x', 'y', 'cellSize', 'pollMs']) $(key).value = data.config[key]
+    initialized = true
+  }
+  const list = $('events')
+  list.replaceChildren()
+  for (const e of [...data.events].reverse()) {
+    const li = document.createElement('li')
+    const title = document.createElement('strong')
+    const detail = document.createElement('span')
+    title.textContent = (e.demo ? '[演示] ' : '') + e.title
+    detail.textContent = new Date(e.timestamp).toLocaleTimeString() + ' · ' + e.detail
+    li.append(title, detail)
+    list.append(li)
+  }
+  if (!data.events.length) list.textContent = '尚未收到事件'
+}
 function renderEquipment(data){
 const items=data.equipment||[];
 $('equipmentNotice').textContent=data.equipmentError||(`已收齐 ${items.length} 条本次会话的装备记录。`+(items.length?' 最近：'+items.slice(-2).map(item=>item.name||`物品 ${item.itemID}`).join('、'):'')+' 装备详情在 魔兽陪伴精灵 对应版本页面查看。');
 const comparisons=data.equipmentComparisons;
-$('comparisonNotice').textContent=data.equipmentComparisonError||(`已收齐 ${comparisons.length} 条本次会话的装备属性比较。`+(comparisons.length?' 最近：'+comparisons.slice(-2).map(item=>`${item.candidate.name||'新物品'}（${item.candidate.itemLevel}） 对比 ${item.current===null?'目标未知':item.current.itemID===0?'空槽':`${item.current.name||'当前物品'}（${item.current.itemLevel}）`}`).join('；'):'')+' 是否提升由魔兽陪伴精灵根据属性与专精核对。');
+$('comparisonNotice').textContent=data.equipmentComparisonError||(`已收齐 ${comparisons.length} 条本次会话的装备属性比较。`+(comparisons.length?' 最近：'+comparisons.slice(-2).map(item=>`${item.candidate.name||'新物品'}（${item.candidate.itemLevel}） 对比 ${item.current===null?'目标未知':item.current.itemID===0?'空槽':`${item.current.name||'当前物品'}（${item.current.itemLevel}）`}`).join('；'):'')+' 请在精灵中查看插件给出的比较结果。');
 }
-async function refresh(){try{render(await call('/api/status'))}catch(e){$('status').textContent='桥接服务未连接';$('message').textContent=e.message}finally{setTimeout(refresh,1000)}}
-async function post(path,data){try{render(await call(path,data))}catch(e){$('message').textContent=e.message}}
+async function refresh() {
+  try {
+    render(await call('/api/status'))
+  } catch (error) {
+    current = null
+    clearPreview()
+    $('status').textContent = '桥接服务未连接'
+    $('status').dataset.state = 'waiting'
+    $('fresh').textContent = '正在重试，页面数据暂未更新'
+    $('message').textContent = error.message
+  } finally {
+    setTimeout(refresh, 1000)
+  }
+}
+async function post(path, data) {
+  try {
+    render(await call(path, data))
+  } catch (error) {
+    $('message').textContent = error.message
+  }
+}
 $('config').onsubmit=e=>{e.preventDefault();post('/api/config',Object.fromEntries(['x','y','cellSize','pollMs'].map(k=>[k,Number($(k).value)])))};
 $('pause').onclick=()=>post('/api/config',{paused:!current?.config.paused});$('demo').onclick=()=>post('/api/demo',{enabled:current?.source!=='demo'});
 document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>post('/api/demo',{enabled:true,action:b.dataset.action}));
-$('previewButton').onclick=()=>{$('preview').hidden=false;$('previewHint').hidden=true;$('preview').src='/api/frame.bmp?t='+Date.now()};$('preview').onerror=()=>{$('preview').hidden=true;$('previewHint').hidden=false;$('previewHint').textContent='尚无真实截图；退出演示并恢复采集后重试'};refresh();
+$('previewButton').onclick = () => {
+  if (!current?.frameAvailable) return clearPreview()
+  $('preview').hidden = false
+  $('previewHint').hidden = true
+  $('preview').src = '/api/frame.bmp?t=' + Date.now()
+}
+$('preview').onerror = clearPreview
+refresh()
 </script></body></html>

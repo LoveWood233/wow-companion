@@ -8,7 +8,7 @@
   "description": "Adapter that connects VSCode into Project WOW_COMPANION",
   "repository": {
     "type": "git",
-    "url": "https://github.com/LoveWood233/wow-airi-companion.git",
+    "url": "https://github.com/LoveWood233/wow-companion.git",
     "directory": "wow-companion/integrations/vscode/vscode-wow-companion"
   },
   "categories": [

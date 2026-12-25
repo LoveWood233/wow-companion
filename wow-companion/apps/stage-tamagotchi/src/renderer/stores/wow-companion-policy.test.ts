@@ -152,7 +152,7 @@ describe('woW companion notification policy', () => {
 describe('event telemetry notices', () => {
   const fighting = { ...snapshot, combat: true, loginId: 'login-combat', combatEnds: 1 }
   const healthEvent = event(2, 'low_health', { healthPercent: 19, snapshot: fighting })
-  const lootEvent = event(1, 'loot', { itemId: 117, itemName: 'Tough Jerky', quantity: 2, snapshot: fighting })
+  const lootEvent = event(1, 'loot', { itemId: 2770, itemName: 'Copper Ore', quantity: 2, snapshot: fighting, lootCategory: 'material' })
 
   it('plays a low-health alert in combat despite the ordinary cooldown', () => {
     const policy = new CompanionPolicy()
@@ -189,15 +189,42 @@ describe('event telemetry notices', () => {
 
   it('plays a loot notice once after combat and keeps the measured quantity', () => {
     const policy = new CompanionPolicy()
-    policy.accept(bridge(), defaultSettings, now)
-    expect(policy.accept(bridge([lootEvent], { snapshot: fighting }), defaultSettings, now + 1000)).toBeUndefined()
-    expect(policy.accept(bridge([lootEvent], { snapshot: { ...fighting, combat: false } }), defaultSettings, now + 2000)).toEqual(lootEvent)
-    expect(policy.accept(bridge([lootEvent]), defaultSettings, now + 3000)).toBeUndefined()
+    const settings = { ...defaultSettings, lootMaterials: true }
+    policy.accept(bridge(), settings, now)
+    expect(policy.accept(bridge([lootEvent], { snapshot: fighting }), settings, now + 1000)).toBeUndefined()
+    expect(policy.accept(bridge([lootEvent], { snapshot: { ...fighting, combat: false } }), settings, now + 2000)).toEqual(lootEvent)
+    expect(policy.accept(bridge([lootEvent]), settings, now + 3000)).toBeUndefined()
+  })
+
+  it.each([undefined, 'other', 'equipment', 'material', 'quest'] as const)('filters %s loot before cooldown and preserves the next event', (lootCategory) => {
+    const policy = new CompanionPolicy()
+    const settings = { ...defaultSettings, lootMaterials: lootCategory !== 'material', lootQuestItems: lootCategory !== 'quest' }
+    policy.accept(bridge(), settings, now)
+    expect(policy.accept(bridge([{ ...lootEvent, lootCategory }]), settings, now + 1000)).toBeUndefined()
+    expect(policy.accept(bridge([event(2)]), settings, now + 2000)?.type).toBe('level_up')
+  })
+
+  it('drops a queued pickup when the player switches its category off', () => {
+    const policy = new CompanionPolicy()
+    const settings = { ...defaultSettings, lootMaterials: true }
+    policy.accept(bridge(), settings, now)
+    policy.accept(bridge([lootEvent], { snapshot: fighting }), settings, now + 1000)
+    expect(policy.accept(bridge([lootEvent]), defaultSettings, now + 2000)).toBeUndefined()
+    expect(policy.accept(bridge([lootEvent]), settings, now + 3000)).toBeUndefined()
+  })
+
+  it('loads older profiles without resetting existing options and validates new settings', () => {
+    const saved = { ...defaultSettings, enabled: false, cooldownSeconds: 73 }
+    const old = Object.fromEntries(Object.entries(saved).filter(([key]) => !key.startsWith('loot')))
+    expect(parse(settingsSchema, old)).toEqual({ ...saved, lootUpgrades: true, lootMaterials: false, lootQuestItems: false })
+    expect(() => parse(settingsSchema, { ...saved, lootMaterials: 1 })).toThrow()
+    expect(() => parse(eventSchema, { ...lootEvent, lootCategory: 'unknown' })).toThrow()
   })
 
   it('validates threshold and loot data at the bridge boundary', () => {
     expect(parse(eventSchema, healthEvent).healthPercent).toBe(19)
     expect(parse(eventSchema, { ...lootEvent, itemName: null }).itemName).toBeNull()
+    expect(parse(eventSchema, lootEvent).lootCategory).toBe('material')
     expect(() => parse(eventSchema, { ...healthEvent, healthPercent: 20 })).toThrow()
     expect(() => parse(eventSchema, { ...healthEvent, healthPercent: undefined })).toThrow()
     expect(() => parse(eventSchema, { ...lootEvent, itemId: 0 })).toThrow()

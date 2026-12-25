@@ -1,4 +1,11 @@
 title: 와우 동반자
+connection-details:
+  reasons:
+    window-minimized: 게임 창이 최소화되었습니다. 창을 복원하면 다시 읽습니다.
+    window-occluded: 다른 창이 게임 격자를 가리고 있습니다. 창을 옮기면 자동으로 다시 읽습니다.
+    grid-unreadable: 격자가 없거나 흐립니다. 애드온과 화면 배율, 보정 위치를 확인하세요.
+    grid-invalid: 격자 데이터 검증에 실패해 자동으로 다시 시도합니다. 문제가 계속되면 게임과 애드온 버전을 확인하세요.
+sync-character-profile: 애드온 신호를 받았습니다. 현재 캐릭터 정보가 자동으로 전송될 때까지 기다리는 중입니다.
 description: 아제로스에서 함께하세요. 캐릭터 상태를 읽고 중요한 순간에 반응합니다.
 product:
   about-title: 와우 동반자 정보
@@ -691,6 +698,9 @@ archives:
   diagnostics: '연결 진단 및 캡처 설정'
   activity: '이벤트 및 데모'
 fixed-notices:
+  another-level_up: '{player}, 벌써 {level}레벨이야! 하이파이브!'
+  another-death: '{player}, 잠깐 숨을 돌리자. 내가 곁에 있을게.'
+  another-revive: '다시 만나서 반가워, {player}! 천천히 가자.'
   level_up: '{player}, {level}레벨 달성을 축하해. 또 강해졌네.'
   death: '{player}, 이번에 쓰러졌다고 여정이 끝나는 건 아니야. 다시 도전할 때도 함께할게.'
   revive: '돌아온 걸 환영해, {player}. 새로운 모험이 우리를 기다려.'
@@ -715,3 +725,67 @@ player-address:
   saved: '이름을 저장했습니다.'
   invalid: '줄바꿈이나 제어 문자 없이 1~40자를 입력하세요.'
   conversation-hint: '채팅에서 “call me Alex”라고 말해 고정 이름을 저장할 수도 있습니다.'
+blue-posts:
+  menu: '공식 블루포스트 요약 보기'
+  title: '공식 블루포스트'
+  prompt:
+    hotfix: '공식 블루포스트에 새로운 긴급 수정 사항이 올라왔어요. 지금 볼까요?'
+    updates: '새 공식 블루포스트가 올라왔어요. 지금 볼까요?'
+    countdown: '{seconds}초 후 닫기'
+    accept: '예'
+    dismiss: '아니요'
+  startup: '마지막 실행 이후'
+  week: '최근 7일'
+  timezone: '베이징 시간'
+  updated: '마지막 업데이트 {time}'
+  total: '업데이트 {count}건'
+  category:
+    all: '전체'
+    class: '직업 변경 사항'
+    game: '게임 변경 사항'
+    other: '기타 소식'
+  edition:
+    all: '모든 버전'
+    forever: 'Forever'
+    retail: '본 서버'
+    classic: '클래식'
+    general: '공통'
+  source:
+    all: '모든 출처'
+    china: '중국 공식 사이트'
+    news: '미국 공식 사이트(영어)'
+    forums: '미국 공식 포럼(영어)'
+  hotfix: '긴급 수정'
+  original: '원문 보기'
+  loading: '공식 블루포스트를 확인하는 중…'
+  unavailable: '{sources}의 게시물을 모두 가져오지 못했습니다. 일부 소식이 누락될 수 있습니다.'
+  error: '요약을 불러오지 못했습니다.'
+  link-error: '원문을 열지 못했습니다.'
+  retry: '다시 시도'
+  empty: '이 기간에 새 공식 게시물이 없습니다.'
+  missing: '표시할 수 있는 게시물이 없습니다.'
+  no-match: '조건에 맞는 게시물이 없습니다.'
+  reset: '필터 지우기'
+  personal:
+    title: '내 직업 변경 사항'
+    expand: '전체 {count}건 보기'
+    collapse: '접기'
+    notice: '{name}님, {date} 공식 게시물에 {className} 변경 사항이 올라왔어요. 전체 내용은 ‘직업 변경 사항’에서 확인하세요. {change}'
+    notice-us: '{name}님, {date} 미국 공식 게시물에 {className} 변경 사항이 올라왔어요. 전체 내용은 ‘직업 변경 사항’에서 확인하세요. {change}'
+    classes:
+      WARRIOR: '전사'
+      HUNTER: '사냥꾼'
+      MAGE: '마법사'
+      ROGUE: '도적'
+      PALADIN: '성기사'
+      WARLOCK: '흑마법사'
+      PRIEST: '사제'
+      DRUID: '드루이드'
+      SHAMAN: '주술사'
+      DEATHKNIGHT: '죽음의 기사'
+      MONK: '수도사'
+      DEMONHUNTER: '악마사냥꾼'
+      EVOKER: '기원사'
+      WITCH: '마녀'
+      SLAYER: '학살자'
+      INQUISITOR: '심문관'

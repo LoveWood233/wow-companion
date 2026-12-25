@@ -1,3 +1,5 @@
+import type { PushField, RemoteDocument } from '@wow-companion/stage-ui/libs/document-sync/client'
+
 import en from '@wow-companion/i18n/locales/en'
 
 import { CHARACTER_CARD_SYNC_FLAG } from '@wow-companion/stage-ui/libs/feature-flags'
@@ -26,6 +28,7 @@ describe('card detail history', () => {
   beforeEach(() => {
     localStorage.clear()
     pinia = createPinia()
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }))
   })
 
   afterEach(() => {
@@ -59,9 +62,8 @@ describe('card detail history', () => {
 
   it('shows the past revisions of a card and restores one', async () => {
     const { screen, cardId } = await renderDetail()
-    signIn(useAuthStore(pinia))
-    useFeatureFlagsStore(pinia).setPreference(CHARACTER_CARD_SYNC_FLAG.key, true)
-    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+    const documents = new Map<string, RemoteDocument>()
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       if (url.includes(`/${encodeURIComponent(cardId)}/history/1`)) {
         return Response.json({ revision: 1, at: '2026-01-01T00:00:00.000Z', fields: [{ key: '/name', value: 'Nova' }, { key: '/version', value: '1.0.0' }] })
@@ -71,14 +73,33 @@ describe('card detail history', () => {
           history: [{ revision: 2, at: '2026-01-02T00:00:00.000Z', changed: ['/name'], removed: [] }, { revision: 1, at: '2026-01-01T00:00:00.000Z', changed: ['/name'], removed: [] }],
         })
       }
-      if (url.includes('/api/v1/character-cards'))
-        return Response.json({ documents: [] })
+      if (url.includes('/api/v1/character-cards')) {
+        if (init?.method === 'PUT') {
+          const id = decodeURIComponent(new URL(url).pathname.split('/').at(-1)!)
+          const previous = documents.get(id)
+          const revision = (previous?.revision ?? 0) + 1
+          const fields = new Map(previous?.fields.map(field => [field.key, field]))
+          const changes: { fields: PushField[] } = JSON.parse(String(init.body))
+          for (const field of changes.fields) {
+            if ('removed' in field)
+              fields.delete(field.key)
+            else
+              fields.set(field.key, { key: field.key, revision, value: field.value })
+          }
+          const document = { id, revision, fields: [...fields.values()], deletedAt: null }
+          documents.set(id, document)
+          return Response.json({ document, conflicts: [] })
+        }
+        return Response.json({ documents: [...documents.values()] })
+      }
 
       // The signed-in app also runs unrelated background requests, such as the
       // Flux balance and card asset preloading. The history section does not
       // depend on them, so a generic empty response keeps the test focused.
       return new Response(null, { status: 404 })
     })
+    signIn(useAuthStore(pinia))
+    useFeatureFlagsStore(pinia).setPreference(CHARACTER_CARD_SYNC_FLAG.key, true)
     await screen.rerender({ cardId })
 
     await expect.element(screen.getByText('Current')).toBeVisible()

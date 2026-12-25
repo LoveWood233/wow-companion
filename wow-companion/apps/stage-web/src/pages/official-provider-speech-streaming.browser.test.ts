@@ -111,7 +111,7 @@ describe('official streaming speech provider settings', () => {
     localStorage.clear()
   })
 
-  // https://airi.moeru.ai/settings/providers/speech/official-provider-speech-streaming
+  // http://localhost:5173/settings/providers/speech/official-provider-speech-streaming
   it('does not request the protected catalog before authentication', async () => {
     const fetchMock = vi.fn<typeof fetch>(async input => responseFor(input))
     vi.stubGlobal('fetch', fetchMock)

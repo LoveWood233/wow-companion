@@ -16,7 +16,7 @@
 
 ## 哪些画面要换
 
-比对基线为同事仓库的 [main 快照 8ae020e](https://github.com/LoveWood233/wow-airi-companion/tree/8ae020ede01f3587d9676d39b2bd151a7c336121)。[内置清单](../../airi/apps/stage-tamagotchi/src/renderer/public/dsh-pet/builtin/pack.json) 已有 114 个 WebM 文件名，去掉后缀后，与[新版牧师母版](https://github.com/LoveWood233/wow-airi-companion/tree/8ae020ede01f3587d9676d39b2bd151a7c336121/assets/video/牧师全动作-20261119)的 114 个动作名逐项相同。每一行索引记录源 MP4 的 Git 对象标识，便于核对同名文件究竟来自哪一版。
+比对基线为同事仓库的 [main 快照 8ae020e](https://github.com/LoveWood233/wow-companion/tree/8ae020ede01f3587d9676d39b2bd151a7c336121)。[内置清单](../../airi/apps/stage-tamagotchi/src/renderer/public/dsh-pet/builtin/pack.json) 已有 114 个 WebM 文件名，去掉后缀后，与[新版牧师母版](https://github.com/LoveWood233/wow-companion/tree/8ae020ede01f3587d9676d39b2bd151a7c336121/assets/video/牧师全动作-20261119)的 114 个动作名逐项相同。每一行索引记录源 MP4 的 Git 对象标识，便于核对同名文件究竟来自哪一版。
 
 | 上游对象 | 交付约定 |
 | --- | --- |

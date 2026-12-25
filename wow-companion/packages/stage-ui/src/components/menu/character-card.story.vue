@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 
 import CharacterCard from './character-card.vue'
-import characterImage from './relu.avif'
+import characterImage from './companion-cover.png'
 
 const primaryColor = ref('#f0f9fe')
 const secondaryColor = ref('#fef1c9')
@@ -40,9 +40,9 @@ const subtitleTextColor = ref('#6693b6')
     >
       <div p-4>
         <CharacterCard
-          title="ReLU"
-          subtitle="ReLU-chan"
-          description="First awaken cyber consciousness in Project wow-companion, quite a bit of a prankster"
+          title="WoW Companion"
+          subtitle="Azeroth"
+          description="A companion for quests, dungeons and adventures in Azeroth."
           :image="characterImage"
           :primary-color="primaryColor"
           :secondary-color="secondaryColor"
@@ -64,9 +64,9 @@ const subtitleTextColor = ref('#6693b6')
     >
       <div p-4>
         <CharacterCard
-          title="ReLU"
-          subtitle="ReLU-chan"
-          description="First awaken cyber consciousness in Project wow-companion, quite a bit of a prankster"
+          title="WoW Companion"
+          subtitle="Azeroth"
+          description="A companion for quests, dungeons and adventures in Azeroth."
           :primary-color="primaryColor"
           :secondary-color="secondaryColor"
           :background-color="backgroundColor"

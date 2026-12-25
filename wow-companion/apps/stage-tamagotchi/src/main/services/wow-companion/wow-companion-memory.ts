@@ -1,3 +1,4 @@
+import type { AdventureChange } from '../../../shared/wow-adventure'
 import type { AgreementCommand, AgreementResult } from '../../../shared/wow-agreements'
 import type { BridgeStatus, Snapshot } from '../../../shared/wow-companion'
 import type { JournalObservation } from '../../../shared/wow-companion-journal'
@@ -14,14 +15,17 @@ import { dirname } from 'node:path'
 import { errorMessageFrom } from '@moeru/std'
 import { parse, safeParse } from 'valibot'
 
+import { adventureActionSchema } from '../../../shared/wow-adventure'
 import { agreementCommandSchema } from '../../../shared/wow-agreements'
 import { snapshotSchema } from '../../../shared/wow-companion'
 import { matchingArchiveRecord } from '../../../shared/wow-companion-character-archive'
+import { moneyIdSchema } from '../../../shared/wow-companion-gold'
 import { journalCommentRequestSchema, journalPageRequestSchema, journalSaveCommentSchema } from '../../../shared/wow-companion-journal-reader'
 import { journalRecallScopeSchema, journalRecallSettingSchema, journalRecallTicketSchema } from '../../../shared/wow-companion-journal-recall'
 import { affinityRequirement, claimMemoryNoticeSchema, collectEquipmentMemorySchema, collectMemorySchema, companionMemoryArchiveSchema, companionMemoryEntrySchema, editMemorySchema, emptyJournalAnnotation, expireSessionGoalsSchema, journalAnnotationChangeSchema, memoryCapacityDefaults, memoryCharacterSchema, memoryEntryActionSchema, memoryScopeSchema, milestoneNoticeSchema, rememberMemorySchema, selectJournalChatSchema, setMemoryLimitSchema, suppressMemorySchema } from '../../../shared/wow-companion-memory'
 import { journalQuerySchema, journalReferenceSchema } from '../../../shared/wow-journal-question'
-import { changeAgreement, observeAgreements } from './wow-agreements'
+import { changeAdventure, claimAdventure, observeAdventure, readAdventure } from './wow-adventure'
+import { agreementView, changeAgreement, observeAgreements } from './wow-agreements'
 import { queryJournal, resolveJournalAnchor } from './wow-journal-question'
 import { journalEntryRevision, localDay, readJournalPage } from './wow-journal-reader'
 import { chooseJournalRecall, observeRecallScene, recallBlockedByCard, supportsJournalRecall } from './wow-journal-recall'
@@ -80,6 +84,7 @@ export class CompanionMemoryRepository {
   private readonly recallScenes = new Map<MemoryCharacter['game'], JournalRecallScene>()
   // Final pre-display checks issue short-lived delivery proofs. A scene change does not undo already displayed text.
   private readonly recallProofs = new Map<string, { ticket: string, expiresAt: number, scene: string, loginId: string, row: CharacterAffinityArchive, deliveredAt?: number }>()
+  private readonly adventureSources = new Map<MemoryCharacter['game'], BridgeStatus>()
   private readonly online = new Map<MemoryCharacter['game'], { character: MemoryCharacter, name: string, realm: string, seenAt: number, level: number, map: number, zone: string }>()
 
   constructor(private readonly filePath: string) {}
@@ -144,13 +149,65 @@ export class CompanionMemoryRepository {
     }).sort((a, b) => Number(b.online) - Number(a.online) || b.updatedAt - a.updatedAt || a.name.localeCompare(b.name))
   }
 
+  private adventureSource(character: MemoryCharacter, now: number) {
+    const active = this.online.get(character.game)
+    if (active && sameCharacter(active.character, character) && Math.abs(now - active.seenAt) <= 5000)
+      return this.adventureSources.get(character.game)
+  }
+
+  readAdventure(input: MemoryCharacter) {
+    const character = parse(memoryCharacterSchema, input)
+    return this.enqueue(async () => {
+      await this.load()
+      const row = this.archive.affinities?.find(item => sameCharacter(item.character, character))
+      if (this.blocked || !row)
+        throw new Error('adventure-unavailable')
+      const now = Date.now()
+      return structuredClone(readAdventure(row, this.adventureSource(character, now), now))
+    })
+  }
+
+  changeAdventure(input: AdventureChange) {
+    const character = parse(memoryCharacterSchema, input.character)
+    const action = parse(adventureActionSchema, input.action)
+    return this.mutate(() => {
+      const row = this.archive.affinities?.find(item => sameCharacter(item.character, character))
+      if (!row)
+        throw new Error('missing-character')
+      changeAdventure(row, action, Date.now())
+      this.dirty = true
+    })
+  }
+
+  claimAdventure(input: { character: MemoryCharacter, login: string }) {
+    const character = parse(memoryCharacterSchema, input.character)
+    const login = parse(moneyIdSchema, input.login)
+    return this.enqueue(async () => {
+      await this.load()
+      const now = Date.now()
+      const row = this.archive.affinities?.find(item => sameCharacter(item.character, character))
+      const source = this.adventureSource(character, now)
+      if (this.blocked || !row || !source)
+        return null
+      const notice = claimAdventure(row, source, login, now)
+      if (notice) {
+        this.dirty = true
+        await this.save(true)
+      }
+      return structuredClone(notice)
+    })
+  }
+
   readAgreements(input: MemoryCharacter) {
     const character = parse(memoryCharacterSchema, input)
     return this.enqueue(async () => {
       await this.load()
       if (this.blocked)
         throw new Error('memory-storage-blocked')
-      return structuredClone(this.archive.affinities?.find(item => sameCharacter(item.character, character))?.agreements ?? [])
+      const now = Date.now()
+      const source = this.adventureSource(character, now)
+      const rows = this.archive.affinities?.find(item => sameCharacter(item.character, character))?.agreements ?? []
+      return structuredClone(rows.map(row => agreementView(row, source, now)))
     })
   }
 
@@ -161,12 +218,13 @@ export class CompanionMemoryRepository {
       const row = this.archive.affinities?.find(item => sameCharacter(item.character, character))
       if (!row)
         return 'missing'
-      const live = this.online.get(character.game)
-      const current = live && Math.abs(Date.now() - live.seenAt) <= 5000 && sameCharacter(live.character, character) ? live : undefined
+      const now = Date.now()
+      const source = this.adventureSource(character, now)
+      const current = source?.snapshot
       const known = row.nodes.flatMap(({ fact }) => fact.kind === 'location' ? [{ map: fact.map, zone: fact.zone }] : [])
       if (current?.map && current.zone)
         known.push(current)
-      const result = changeAgreement(row.agreements ??= [], command, known, current, Date.now())
+      const result = changeAgreement(row.agreements ??= [], command, known, source, now)
       if (result === 'saved')
         this.dirty = true
       return result
@@ -623,6 +681,7 @@ export class CompanionMemoryRepository {
       const previousScene = this.recallScenes.get(input.game)
       const wasOnline = this.online.has(input.game)
       this.online.delete(input.game)
+      this.adventureSources.delete(input.game)
       if (input.error || !bridge || bridge.error || bridge.status !== 'live' || bridge.source !== 'screen'
         || bridge.config.paused
         || (bridge.game !== undefined && bridge.game !== input.game) || !bridge.instanceId
@@ -662,10 +721,11 @@ export class CompanionMemoryRepository {
       const seenAt = Date.parse(bridge.lastSeen ?? '')
       let agreementsChanged = false
       if (Number.isFinite(seenAt) && Math.abs(now - seenAt) <= 5000) {
+        this.adventureSources.set(input.game, bridge)
         this.online.set(input.game, { character, name: snapshot.name, realm: snapshot.realm, seenAt, level: characterLevel, map: snapshot.map, zone: snapshot.zone })
         const row = this.archive.affinities?.find(item => sameCharacter(item.character, character))
         if (row?.agreements && snapshot.online && gameSessionId)
-          agreementsChanged = observeAgreements(row.agreements, snapshot, now)
+          agreementsChanged = observeAgreements(row.agreements, bridge, now)
         if (agreementsChanged)
           this.dirty = true
         this.recallScenes.set(input.game, observeRecallScene(previousScene, row, characterId, bridge, snapshot, seenAt, eventId, wasOnline))
@@ -674,6 +734,8 @@ export class CompanionMemoryRepository {
       let intakeChanged = agreementsChanged
       if (this.activePersona) {
         const row = this.affinityArchive(character)
+        if (this.adventureSources.has(input.game) && observeAdventure(row, bridge, { ...snapshot, level: characterLevel }, now))
+          this.dirty = true
         if (snapshot.name && (snapshot.name !== row.profile?.name || snapshot.realm !== row.profile?.realm)) {
           row.profile = { name: snapshot.name, realm: snapshot.realm }
           this.dirty = true
@@ -768,6 +830,7 @@ export class CompanionMemoryRepository {
       this.archive = { version: 1, entries: [], relationships: [], cursors: [], seenSources: [], forgottenSources: [], rewards: [] }
       this.observedCharacters.clear()
       this.online.clear()
+      this.adventureSources.clear()
       this.recallScenes.clear()
       this.recallProofs.clear()
       this.blocked = false

@@ -18,6 +18,17 @@ export function petAnimationUrl(pack: DshPetPack, name: string, documentBase: st
   return new URL(relative, new URL(`${pack.baseUrl.replace(/\/$/, '')}/`, documentBase)).href
 }
 
+/** Read the full clip while the main process still serves this pack revision. */
+export async function loadPetAnimation(pack: DshPetPack, name: string, signal: AbortSignal) {
+  const response = await fetch(petAnimationUrl(pack, name, document.baseURI), { signal })
+  if (!response.ok)
+    throw new Error('Pet animation could not be loaded')
+  const media = await response.blob()
+  if (media.size === 0 || media.size > 64 * 1024 * 1024)
+    throw new Error('Invalid pet animation size')
+  return media
+}
+
 /** Random actions use eligible weighted categories and avoid a repeat whenever the full pool offers another action. */
 export function randomCategoryAnimation(pack: DshPetPack, current: string, facing: 'left' | 'right', roll = Math.random()): string {
   const eligible = pack.animations.categories.filter(category => category.weight > 0 && (!category.noMirror || facing !== 'right'))

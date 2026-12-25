@@ -1,5 +1,4 @@
 import { errorMessageFrom } from '@moeru/std'
-import { migrateBrowserIdentity } from '@wow-companion/stage-ui/database/identity-migration'
 
 import { i18n } from './modules/i18n'
 
@@ -9,11 +8,9 @@ import { i18n } from './modules/i18n'
  * Call stack:
  * index.html
  *   -> startup.main
- *     -> migrateBrowserIdentity
  *     -> backup.main (maintenance) or main (normal application)
  */
 async function start() {
-  await migrateBrowserIdentity()
   if (new URLSearchParams(location.search).get('wow-backup') === '1')
     await import('./backup.main')
   else

@@ -262,6 +262,18 @@ class StateTests(unittest.TestCase):
         self.state.ingest(snapshot(seq=2, tick=2, level=30))
         self.assertNotIn("level_up", self.kinds())
 
+    def test_previous_preview_is_unavailable_after_capture_changes(self):
+        for change in (lambda state: state.update_config({"x": 42}),
+                       lambda state: state.update_config({"paused": True}),
+                       lambda state: state.capture_error("window missing"),
+                       lambda state: state.retry_connection(),
+                       lambda state: state.set_demo(True)):
+            with self.subTest(change=change):
+                state = CompanionState()
+                state.frame_bmp = b"previous frame"
+                change(state)
+                self.assertIsNone(state.frame_bmp)
+
     def test_demo_explicit_labeled_and_exit_clears_snapshot(self):
         self.state.set_demo(True, "level_up")
         self.assertEqual(self.state.view()["status"], "demo")
@@ -325,7 +337,23 @@ class HttpTests(unittest.TestCase):
         status, _, body = self.request("GET", "/health")
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)["protocol"], "WCP1")
-        self.assertEqual(json.loads(body)["version"], "2.27.0")
+        self.assertEqual(json.loads(body)["version"], "2.30.0")
+
+    def test_preview_availability_matches_http_bitmap(self):
+        state = self.server.state
+        self.assertEqual(self.request("GET", "/favicon.ico")[0], 204)
+        self.assertFalse(json.loads(self.request("GET", "/api/status")[2])["frameAvailable"])
+        self.assertEqual(self.request("GET", "/api/frame.bmp")[0], 404)
+        frame = to_bmp(pixels_for_frame(encode_frame(snapshot()), 1), 64, 64)
+        try:
+            with state.lock:
+                state.frame_bmp = frame
+            self.assertTrue(json.loads(self.request("GET", "/api/status")[2])["frameAvailable"])
+            status, headers, bitmap = self.request("GET", "/api/frame.bmp")
+            self.assertEqual((status, headers["Content-Type"], bitmap), (200, "image/bmp", frame))
+        finally:
+            with state.lock:
+                state.frame_bmp = None
 
     def test_external_origin_and_dns_rebinding_rejected(self):
         self.assertEqual(self.request("GET", "/api/status", headers={"Origin": "https://evil.example"})[0], 403)

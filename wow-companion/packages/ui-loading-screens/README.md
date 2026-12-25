@@ -1,6 +1,6 @@
 # @wow-companion/ui-loading-screens
 
-This package provides loading screens for wow-companion apps. [View the playground](https://proj-airi-packages-ui-loading-screens.netlify.app/).
+This package provides loading screens for wow-companion apps.
 
 ## Use
 

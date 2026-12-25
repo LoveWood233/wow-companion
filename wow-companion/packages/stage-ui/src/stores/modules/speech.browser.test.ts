@@ -13,6 +13,7 @@ import { injectKeyPiniaSynced } from '../../libs/pinia/synced-context'
 import { useAuthStore } from '../auth'
 import { useProviderConfigStore } from '../providers/config'
 import { useProviderStore } from '../providers/provider'
+import { stubModuleFetch } from './__tests__/stub-module-fetch'
 import { useSpeechStore } from './speech'
 import { useWowCompanionCardStore } from './wow-companion-card'
 
@@ -22,20 +23,10 @@ const syncedContexts: Array<{
   runtime: SyncedPiniaRuntime
 }> = []
 
-const nativeFetch = globalThis.fetch
-
 // https://github.com/moeru-ai/airi/actions/runs/36556710449/job/109369349384
 // ROOT CAUSE: A broad fetch mock returns JSON to inline WASM data URLs and file URLs.
 // Keep WASM requests on the browser fetch while mocking voice catalogs.
-function stubCatalogFetch(catalogFetch: typeof fetch) {
-  vi.stubGlobal('fetch', vi.fn<typeof fetch>((input, init) => {
-    const url = input instanceof Request ? input.url : String(input)
-    if (url.startsWith('data:application/wasm') || url.split('?')[0].endsWith('.wasm'))
-      return nativeFetch(input, init)
-
-    return catalogFetch(input, init)
-  }))
-}
+const stubCatalogFetch = stubModuleFetch
 
 /** Creates one mounted speech-store renderer with explicit leadership. */
 function createSyncedContext(namespace: string, leadership: LeadershipMode, withCards = false) {

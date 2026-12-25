@@ -1151,7 +1151,7 @@ pages:
               Try a different model or provider. We are working on supporting
               all the voice for this model as quickly as possible. If you need
               it urgently, please let us know on GitHub at
-              https://github.com/LoveWood233/wow-airi-companion/issues.
+              https://github.com/LoveWood233/wow-companion/issues.
             show_less: Show less
             show_more: Show more
             title: Provider
@@ -1741,7 +1741,7 @@ pages:
                       <code>OLLAMA_HOST</code> explicitly when start the Ollama
                       application or Ollama CLI server, for detailed
                       information, check <a
-                      href="https://airi.moeru.ai/docs/en/docs/manual/integrations/providers/chat/ollama">Ollama
+                      href="https://docs.ollama.com/faq">Ollama
                       integration guide</a>.
     common:
       continueAnyway: Continue Anyway

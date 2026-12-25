@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the documentation site from moeru-ai/wow-companion-docs with the `/docs/` base,
+# Builds the documentation site from a separate checkout with the `/docs/` base,
 # then copies the output to the given directory.
 #
 # Usage: scripts/build-wow-companion-docs.sh <out-dir>
@@ -18,7 +18,7 @@ out_dir="${1:?usage: scripts/build-wow-companion-docs.sh <out-dir>}"
 docs_dir="${WOW_COMPANION_DOCS_DIR:-wow-companion-docs}"
 
 if [ ! -d "$docs_dir/.git" ]; then
-  git clone --depth 1 --branch "${WOW_COMPANION_DOCS_REF:-main}" https://github.com/moeru-ai/airi-docs.git "$docs_dir"
+  git clone --depth 1 --branch "${WOW_COMPANION_DOCS_REF:-main}" "${WOW_COMPANION_DOCS_REPOSITORY:?Set WOW_COMPANION_DOCS_REPOSITORY to the documentation repository URL}" "$docs_dir"
 fi
 
 WOW_COMPANION_VERSION="${WOW_COMPANION_VERSION:-$(node -p "require('./package.json').version")}"

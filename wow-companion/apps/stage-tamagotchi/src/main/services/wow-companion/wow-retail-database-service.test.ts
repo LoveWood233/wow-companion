@@ -13,6 +13,7 @@ import { promisify } from 'node:util'
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { companionBridgeFiles } from '../../../shared/wow-delivery'
 import { WowDataCache } from './wow-data-cache'
 import { WowRetailDatabaseRuntime } from './wow-retail-database-runtime'
 import { WowRetailDatabaseService } from './wow-retail-database-service'
@@ -80,7 +81,7 @@ describe.sequential('owned Retail query service against the real Python backend'
       throw new Error('Set the installed Python and real bridge directory for integration tests')
     vi.stubEnv('PATH', dirname(python))
     await mkdir(source, { recursive: true })
-    const files = ['server.py', 'retail_query.py', 'protocol.py', 'state.py', 'capture.py', 'geometry.py', 'connection.py', 'window.py', 'macro_import.py', 'macro_native.py', 'index.html', 'test_retail_query.py']
+    const files = [...companionBridgeFiles, 'test_retail_query.py']
     await Promise.all(files.map(file => copyFile(join(bridgeDirectory, file), join(source, file))))
     await run(python, ['-B', '-c', [
       'import sys,json,sqlite3',

@@ -158,18 +158,24 @@ async function settle() {
 }
 
 describe('live Warcraft class animation selection', () => {
-  it('selects the full class pack and switches every action with the next character', async () => {
-    const env = host(observed())
+  it.each([
+    { game: 'forever', first: 'PRIEST', next: 'SHAMAN' },
+    { game: 'retail', first: 'SHAMAN', next: 'MAGE' },
+  ] as const)('follows a $first login and switches every action to $next on $game', async ({ game, first, next }) => {
+    const env = host({ ...observed(first), game })
     await settle()
-    expect(native.selectClass).toHaveBeenCalledExactlyOnceWith({ classToken: 'PRIEST' })
-    expect(env.pet.pack?.id).toBe('wow-class-priest')
+    expect(native.selectClass).toHaveBeenCalledExactlyOnceWith({ classToken: first })
+    expect(env.pet.pack?.id).toBe(`wow-class-${first.toLowerCase()}`)
     expect(env.pet.pack?.files).toHaveLength(114)
     expect(env.pet.scale).toBe(1.25)
-    env.state.value = observed('MAGE')
+    const nextCharacter = observed(next)
+    nextCharacter.bridge!.snapshot!.guid = 'Player-2'
+    nextCharacter.bridge!.snapshot!.session = 'login-2'
+    env.state.value = { ...nextCharacter, game }
     await settle()
-    expect(native.selectClass).toHaveBeenLastCalledWith({ classToken: 'MAGE' })
-    expect(env.pet.pack?.id).toBe('wow-class-mage')
-    expect(env.pet.pack?.baseUrl).toContain('/mage/')
+    expect(native.selectClass).toHaveBeenLastCalledWith({ classToken: next })
+    expect(env.pet.pack?.id).toBe(`wow-class-${next.toLowerCase()}`)
+    expect(env.pet.pack?.baseUrl).toContain(`/${next.toLowerCase()}/`)
     expect(env.pet.pack?.animations).toEqual(manifest.animations)
   })
 

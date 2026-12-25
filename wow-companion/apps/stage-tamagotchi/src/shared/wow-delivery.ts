@@ -3,7 +3,22 @@ import type { InferOutput } from 'valibot'
 import { array, check, integer, literal, maxLength, maxValue, minLength, minValue, number, pipe, regex, strictObject, string } from 'valibot'
 
 /** One resource catalog feeds packaging, integrity checks, and Python prerequisite inspection. */
-export const companionBridgeFiles = ['server.py', 'capture.py', 'geometry.py', 'connection.py', 'window.py', 'protocol.py', 'state.py', 'item_storage.py', 'macro_import.py', 'macro_native.py', 'retail_query.py', 'index.html'] as const
+export const companionBridgeFiles = [
+  'server.py',
+  'capture.py',
+  'window_capture.py',
+  'geometry.py',
+  'grid_locator.py',
+  'connection.py',
+  'window.py',
+  'protocol.py',
+  'state.py',
+  'item_storage.py',
+  'macro_import.py',
+  'macro_native.py',
+  'retail_query.py',
+  'index.html',
+] as const
 
 const version = pipe(string(), minLength(1), maxLength(80), regex(/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/))
 const resourcePath = pipe(string(), regex(/^wow-companion-(?:bridge\/[\w-]+\.(?:py|html)|addons\/(?:WoWMapCompanion|WoWForeverCompanion)\/[\w-]+\.(?:toc|lua)|python\/[\w.-]+\.(?:exe|dll|pyd|zip|_pth|pth|txt|cat|json))$/))

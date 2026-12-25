@@ -4,7 +4,7 @@
 
 ## 1. 先确认目录与交付状态
 
-**唯一开发目录是 `E:\PythonWorkspace\wow-companion`。桌面源码在 `wow-companion/`，插件和配套服务在 `WOWAddons/`。** 新电脑可以使用其他盘符，但必须保留这两个目录的相邻关系。
+**唯一开发目录是 `I:\GameTools\wow-companion`。桌面源码在 `wow-companion/`，插件和配套服务在 `WOWAddons/`。** 新电脑可以使用其他盘符，但必须保留这两个目录的相邻关系。
 
 | 位置 | 当前用途 |
 | --- | --- |
@@ -16,13 +16,13 @@
 | 旧 `I:\GameTools\WOWAddons` | 历史副本和兼容启动入口。不要在这里继续修改源码 |
 | 历史桌面开发目录 | 已迁移，不再作为源码目录。不要重新创建 |
 
-GitHub 仓库：[wow-companion](https://github.com/LoveWood233/wow-airi-companion)。桌面源码原有的独立 Git 元数据已经移出工作树，保存在本机 `backups/migration-20261108-001/` 的源库备份中。在 `wow-companion/` 中执行 Git，操作的也是产品根仓库。
+GitHub 仓库：[wow-companion](https://github.com/LoveWood233/wow-companion)。桌面源码原有的独立 Git 元数据已经移出工作树，保存在本机 `backups/migration-20261108-001/` 的源库备份中。在 `wow-companion/` 中执行 Git，操作的也是产品根仓库。
 
 **本次迁移及兼容功能合并已纳入产品仓库的统一发布提交。** 接手者从远端 `main` 拉取后，运行 `git rev-parse HEAD`，与维护者核对实际提交号。安装包、依赖、个人配置和本机迁移备份不进入 Git，不能把它们当成源码仓库的一部分。
 
 发布分支为 `main`，迁移前的 Git 基线为 `654f6b5e90f1ce093f890372770cb7a7129dd52d`。该旧提交不包含本次迁移。实际交接以包含本文及迁移源码的最新提交 SHA 为准。
 
-当前维护目标为桌面版 **2.28.0**。正式服插件及桥接为 **2.26.0**，无限服插件为 **1.22.0**。桌面 workspace 的 `package.json` 仍有上游内部版本 `0.12.0-beta.5`，它不是产品安装包版本。产品版本定义在 `wow-companion/apps/stage-tamagotchi/scripts/companion-release/files.ts`。
+当前维护目标为桌面版 **2.30.1**。正式服插件及桥接为 **2.28.0**，无限服插件为 **1.24.0**。桌面 workspace 的 `package.json` 仍有上游内部版本 `0.12.0-beta.5`，它不是产品安装包版本。产品版本定义在 `wow-companion/apps/stage-tamagotchi/src/shared/product-version.ts`。
 
 本机恢复资料位于 `backups/migration-20261108-001/`。该目录保留原目标的 `wow-companion/`、`WOWAddons/` 和原上游 Git 元数据。源目录整体迁入了当前 `wow-companion/`。其中 `source-worktree-after-consolidation.patch` 是兼容功能合并后的差异，不能视为合并前原件。逆向重建的恢复资料在 `source-merge-before/`，使用前先读其说明。
 
@@ -38,7 +38,7 @@ GitHub 仓库：[wow-companion](https://github.com/LoveWood233/wow-airi-companio
 6. 修改后运行相关测试、对应 workspace 类型检查和 lint。共享导出发生变化时再运行根类型检查。
 
 ```powershell
-Set-Location E:\PythonWorkspace\wow-companion
+Set-Location I:\GameTools\wow-companion
 git rev-parse --show-toplevel
 git remote -v
 git status --short
@@ -224,14 +224,7 @@ $env:pnpm_config_verify_deps_before_run = 'warn'
 
 固定用户目录默认为 `%USERPROFILE%\.wow-companion`。可通过 `APP_USER_DATA_PATH` 或启动脚本 `-UserDataPath` 指定。不要把开发 profile 与测试 profile 混用，否则会误判模型配置、角色记录或统计身份丢失。
 
-改名前已有资料时，先从托盘正常退出程序，再在桌面源码目录执行离线迁移。用旧资料的实际完整路径替换下面的占位符。目标目录必须尚不存在，旧目录完整保留。迁移会转换副本中的应用存储标识并核对复制结果。
-
-```powershell
-Set-Location E:\PythonWorkspace\wow-companion\wow-companion
-node apps/stage-tamagotchi/scripts/migrate-profile.mjs --source '旧资料完整路径' --target "$env:USERPROFILE\.wow-companion" --source-closed
-```
-
-应用从系统托盘正常退出后再迁移个人配置。故障排查可以使用独立临时 profile，不能清空用户原始目录来验证。启动脚本参数及日志路径以 `WOWAddons/Start-WoWCompanion.ps1` 为准。
+启动时只使用当前选择的资料目录。旧版资料不再自动识别或转换。故障排查可以使用独立临时 profile，不能清空用户原始目录来验证。启动脚本参数及日志路径以 `WOWAddons/Start-WoWCompanion.ps1` 为准。
 
 ## 7. 构建与安装包
 
@@ -260,26 +253,26 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File apps/stage-tamagotchi/sc
 
 ### 7.3 Windows x64 打包
 
-以下命令在 `wow-companion/apps/stage-tamagotchi/` 运行。将版本号与 `scripts/companion-release/files.ts` 中的产品版本保持一致。构建电脑需要 Python 3.11 或更新版本。其他玩家的电脑直接使用发行包自带的运行环境。
+以下命令在 `wow-companion/apps/stage-tamagotchi/` 运行。将版本号与 `src/shared/product-version.ts` 中的产品版本保持一致。构建电脑需要 Python 3.11 或更新版本。其他玩家的电脑直接使用发行包自带的运行环境。
 
 ```powershell
 $env:CSC_IDENTITY_AUTO_DISCOVERY = 'false'
 $env:ELECTRON_BUILDER_COMPRESSION_LEVEL = '1'
 pnpm -F '@wow-companion/i18n' build
 pnpm run build
-pnpm exec electron-builder --config electron-builder.config.ts --dir --win --x64 --publish never --config.directories.output=dist-portable-2.29.3
-pnpm exec electron-builder --config electron-builder.config.ts --win nsis --x64 --prepackaged .\dist-portable-2.29.3\win-unpacked --publish never --config.directories.output=dist-setup-2.29.3
-$installer = Get-ChildItem .\dist-setup-2.29.3 -Recurse -File -Filter 'wow-companion-2.29.3-windows-x64-setup.exe' | Select-Object -First 1
-$delivery = '..\..\..\WOWAddons\WoWCompanion-2.29.3-windows-x64-setup.exe'
+pnpm exec electron-builder --config electron-builder.config.ts --dir --win --x64 --publish never --config.directories.output=dist-portable-2.30.1
+pnpm exec electron-builder --config electron-builder.config.ts --win nsis --x64 --prepackaged .\dist-portable-2.30.1\win-unpacked --publish never --config.directories.output=dist-setup-2.30.1
+$installer = Get-ChildItem .\dist-setup-2.30.1 -Recurse -File -Filter 'wow-companion-2.30.1-windows-x64-setup.exe' | Select-Object -First 1
+$delivery = '..\..\..\WOWAddons\WoWCompanion-2.30.1-windows-x64-setup.exe'
 Copy-Item -LiteralPath $installer.FullName -Destination $delivery
 '{0}  {1}' -f (Get-FileHash -LiteralPath $delivery -Algorithm SHA256).Hash.ToLowerInvariant(), (Split-Path $delivery -Leaf) | Set-Content -Encoding ascii "$delivery.sha256"
 ```
 
 首次打包需要下载 Electron 和构建工具。本机已有对应的 Electron 43.4.1 缓存时，可给第一条 `electron-builder` 命令附加 `--config.electronDist=<项目根目录>\WOWAddons\.cache\electron-sdk-43.4.1`。跨版本升级 Electron 时要同步确认缓存里的实际运行时版本。
 
-`electron-builder.config.ts` 从 `WOWAddons/` 收集四个游戏插件目录、桥接程序、数据库和指南，从 `assets/video-webm/` 按正式职业和动作清单收集 912 段透明 VP9 视频，安装到 `resources/wow-class-videos-webm/`。完整目录下 `wow-companion-update.json` 包含逐文件的大小和 SHA-256。两套陪伴插件、桥接、Python 的版本与哈希位于 `resources/wow-companion-release.json`。发布清单的应用版本应等于安装后的 `app.getVersion()`。
+`electron-builder.config.ts` 从 `WOWAddons/` 收集三个游戏插件目录、桥接程序、数据库和指南，从 `assets/video-webm/` 按正式职业和动作清单收集 1,026 段透明 VP9 视频，安装到 `resources/wow-class-videos-webm/`。完整目录下 `wow-companion-update.json` 包含逐文件的大小和 SHA-256。两套陪伴插件、桥接、Python 的版本与哈希位于 `resources/wow-companion-release.json`。发布清单的应用版本应等于安装后的 `app.getVersion()`。
 
-八套正式职业动画合计 399,555,511 字节。Windows 交付文件为 [2.29.3 离线安装程序](WOWAddons/WoWCompanion-2.29.3-windows-x64-setup.exe) 和 [SHA-256 校验文件](WOWAddons/WoWCompanion-2.29.3-windows-x64-setup.exe.sha256)。将 EXE 复制到目标电脑，双击并选择安装目录即可。可运行 `Get-FileHash -Algorithm SHA256 .\WoWCompanion-2.29.3-windows-x64-setup.exe` 核对下载完整性。
+九个职业各有 114 段正式动画，包括萨满。Windows 交付文件为 [2.29.5 离线安装程序](WOWAddons/WoWCompanion-2.29.5-windows-x64-setup.exe) 和 [SHA-256 校验文件](WOWAddons/WoWCompanion-2.29.5-windows-x64-setup.exe.sha256)。将 EXE 复制到目标电脑，双击并选择安装目录即可。可运行 `Get-FileHash -Algorithm SHA256 .\WoWCompanion-2.29.5-windows-x64-setup.exe` 核对下载完整性。
 
 2.29.3 增加桌宠身体长按 0.5 秒进入悬空的操作。安装程序为 1,085,521,125 字节，SHA-256 为 `ba3104d2449554b7032de5666f539f8809f406b11f10926d79ab9cf6d8e49a95`。最终安装包的 1,288 项文件校验记录见 `logs/2293-delivery-inventory.log`。
 

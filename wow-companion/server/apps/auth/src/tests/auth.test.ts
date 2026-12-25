@@ -394,7 +394,6 @@ describe('seedTrustedClients', () => {
     expect(webClient.public).toBe(true)
     // Includes default URIs + derived from PUBLIC_URL (localhost:3000)
     expect(webClient.redirectUris).toEqual([
-      'https://airi.moeru.ai/auth/callback',
       'http://localhost:5173/auth/callback',
       'http://localhost:4173/auth/callback',
       'http://localhost:3000/auth/callback',
@@ -481,7 +480,7 @@ describe('ensureDynamicFirstPartyRedirectUri', () => {
         from: vi.fn(() => ({
           where: vi.fn(() => ({
             limit: vi.fn().mockResolvedValue([
-              { redirectUris: ['https://airi.moeru.ai/auth/callback'] },
+              { redirectUris: ['https://web.wow-companion.test/auth/callback'] },
             ]),
           })),
         })),
@@ -502,7 +501,7 @@ describe('ensureDynamicFirstPartyRedirectUri', () => {
 
     expect(setCalls).toHaveLength(1)
     expect(setCalls[0].redirectUris).toEqual([
-      'https://airi.moeru.ai/auth/callback',
+      'https://web.wow-companion.test/auth/callback',
       'https://preview.moeru-ai.workers.dev/auth/callback',
     ])
     expect(updateWhere).toHaveBeenCalledTimes(1)
@@ -557,7 +556,7 @@ describe('ensureDynamicFirstPartyRedirectUri', () => {
 
     await ensureDynamicFirstPartyRedirectUri(
       db as any,
-      new Request('https://api.wow-companion.test/api/auth/oauth2/authorize?client_id=wow-companion-stage-web&redirect_uri=https%3A%2F%2Fairi.moeru.ai%2Fother-path'),
+      new Request('https://api.wow-companion.test/api/auth/oauth2/authorize?client_id=wow-companion-stage-web&redirect_uri=https%3A%2F%2Fweb.wow-companion.test%2Fother-path'),
       [],
     )
 

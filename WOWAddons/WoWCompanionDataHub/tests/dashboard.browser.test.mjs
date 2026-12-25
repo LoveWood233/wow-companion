@@ -32,13 +32,13 @@ test('real WSGI dashboard: session, aggregates, languages, CSV, responsive layou
       child.once('exit', () => { clearTimeout(timer); reject(new Error(`Fixture failed: ${stderr}`)); });
     });
     const origin = `http://127.0.0.1:${port}`;
-    browser = await chromium.launch({ headless: true });
+    browser = await chromium.launch({ headless: true, channel: process.env.DASHBOARD_BROWSER_CHANNEL });
     const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1440, height: 1100 }, acceptDownloads: true });
     const page = await context.newPage();
     await page.clock.install();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    page.on('console', message => { if (message.type() === 'error' && !message.text().includes('401')) errors.push(message.text()); });
+    page.on('console', message => { if (message.type() === 'error' && !message.text().includes('401')) errors.push(`${message.location().url}: ${message.text()}`); });
     const response = await page.goto(origin);
     assert.match(response.headers()['content-security-policy'], /script-src 'self'/);
     await page.locator('#login-button:enabled').waitFor();

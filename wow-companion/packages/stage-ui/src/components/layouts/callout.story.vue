@@ -22,7 +22,7 @@ import { Callout } from '@wow-companion/ui'
             Primary theme.
           </div>
           <div>
-            The Project wow-companion theme, powered by our <a decoration-underline decoration-dashed href="https://github.com/proj-airi/chromatic">Chromatic</a> design system.
+            The Project wow-companion theme, powered by the Chromatic design system.
           </div>
         </div>
       </Callout>
@@ -39,7 +39,7 @@ import { Callout } from '@wow-companion/ui'
           </div>
           <div>
             wow-companion is open sourced at <div inline-flex translate-y-1 items-center gap-1>
-              <div i-simple-icons:github inline-block /><a decoration-underline decoration-dashed href="https://github.com/LoveWood233/wow-airi-companion" target="_blank" rel="noopener noreferrer">GitHub</a>
+              <div i-simple-icons:github inline-block /><a decoration-underline decoration-dashed href="https://github.com/LoveWood233/wow-companion" target="_blank" rel="noopener noreferrer">GitHub</a>
             </div>, if you want to check how we handle your credentials, feel free to inspect our code.
           </div>
         </div>

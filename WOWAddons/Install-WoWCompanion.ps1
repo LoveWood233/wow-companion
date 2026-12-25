@@ -4,18 +4,25 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $source = Join-Path $PSScriptRoot 'WoWMapCompanion'
-if (-not (Test-Path -LiteralPath (Join-Path $source 'WoWMapCompanion.toc'))) {
+$manifest = Join-Path $source 'WoWMapCompanion.toc'
+if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) {
     throw 'The addon source is missing.'
 }
 if (-not (Test-Path -LiteralPath $AddOnsPath -PathType Container)) {
     throw "AddOns directory does not exist: $AddOnsPath"
 }
-$resolvedAddOns = (Resolve-Path -LiteralPath $AddOnsPath).Path
-if ((Split-Path $resolvedAddOns -Leaf) -ne 'AddOns') {
+$target = Get-Item -LiteralPath $AddOnsPath
+if ($target.Name -ne 'AddOns' -or $target.Parent.Name -ne 'Interface' -or
+    $target.Parent.Parent.Name -match '^_(forever|camelot|classic)(?:_[a-z0-9]+)*_$') {
     throw 'Choose the retail Interface\AddOns directory.'
 }
-$destination = Join-Path $resolvedAddOns 'WoWMapCompanion'
+$destination = Join-Path $target.FullName 'WoWMapCompanion'
 $files = @(Get-ChildItem -LiteralPath $source -File | Where-Object { $_.Extension -in '.lua', '.toc' -or $_.Name -eq 'README.md' })
+$modules = @(Get-Content -LiteralPath $manifest -Encoding utf8 | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^[^#].*\.lua$' })
+if (-not $modules.Count) { throw 'No Lua modules found in WoWMapCompanion.toc.' }
+foreach ($module in $modules) {
+    if ($module -notin $files.Name) { throw "Missing addon file: $module" }
+}
 Write-Output "Source: $source"
 Write-Output "Destination: $destination"
 Write-Output "Files: $($files.Count)"

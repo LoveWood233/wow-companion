@@ -1136,7 +1136,7 @@ pages:
             unsupported_voice_warning_title: 지원되는 음성 없음
             unsupported_voice_warning_content: >-
               다른 모델 및 제공자를 이용해 주세요. 이 모델의 모든 음성을 최대한 빨리 지원하기 위해 노력하고 있습니다. 긴급하게
-              필요한 경우 GitHub(https://github.com/LoveWood233/wow-airi-companion/issues)로 알려주시기
+              필요한 경우 GitHub(https://github.com/LoveWood233/wow-companion/issues)로 알려주시기
               바랍니다.
             show_less: 간략히 보기
             show_more: 더 보기
@@ -1734,7 +1734,7 @@ pages:
                       인스턴스의 경우 Ollama를 통과시키기 위해 추가 구성이 필요합니다. Ollama 애플리케이션 또는
                       Ollama CLI 서버를 시작할 때 <code>OLLAMA_HOST</code>를 명시적으로 설정해야
                       하며, 자세한 정보는 <a
-                      href="https://airi.moeru.ai/docs/en/docs/manual/integrations/providers/chat/ollama">Ollama
+                      href="https://docs.ollama.com/faq">Ollama
                       통합 가이드</a>를 확인하세요.
     common:
       continueAnyway: 계속 진행

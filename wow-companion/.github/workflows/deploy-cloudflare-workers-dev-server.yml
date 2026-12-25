@@ -12,6 +12,7 @@ concurrency:
 
 jobs:
   deploy-stage-web:
+    if: vars.DEV_API_SERVER_URL != '' && vars.DEV_AUTH_UI_URL != '' && vars.WEB_APP_URL != ''
     name: Deploy - stage-web (server-dev)
     runs-on: ubuntu-latest
     permissions:
@@ -52,7 +53,7 @@ jobs:
           S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
           S3_REGION: ${{ secrets.S3_REGION }}
           WARP_DRIVE_PUBLIC_BASE: ${{ secrets.WARP_DRIVE_PUBLIC_BASE }}
-          VITE_SERVER_URL: 'https://api-dev.airi.build'
+          VITE_SERVER_URL: '${{ vars.DEV_API_SERVER_URL }}'
           VITE_REVENUECAT_WEB_KEY: ${{ vars.VITE_REVENUECAT_WEB_KEY }}
 
       - name: Wrangler Upload
@@ -81,6 +82,7 @@ jobs:
           echo "Preview URL: $preview_url"
 
   deploy-auth-ui:
+    if: vars.DEV_API_SERVER_URL != '' && vars.DEV_AUTH_UI_URL != '' && vars.WEB_APP_URL != ''
     name: Deploy - ui-server-auth (server-dev)
     runs-on: ubuntu-latest
     permissions:
@@ -89,7 +91,7 @@ jobs:
 
     environment:
       name: AuthServerDev
-      url: https://server-dev.airi-server-auth.pages.dev/ui/
+      url: ${{ vars.DEV_AUTH_UI_URL }}
 
     steps:
       - uses: actions/checkout@v6
@@ -113,8 +115,8 @@ jobs:
       - name: Build ui-server-auth
         run: pnpm -F @wow-companion/ui-server-auth run build
         env:
-          VITE_SERVER_URL: 'https://api-dev.airi.build'
-          VITE_WEB_APP_URL: 'https://airi.moeru.ai/'
+          VITE_SERVER_URL: '${{ vars.DEV_API_SERVER_URL }}'
+          VITE_WEB_APP_URL: '${{ vars.WEB_APP_URL }}'
 
       - name: Wrangler Pages Deploy
         uses: cloudflare/wrangler-action@v4
@@ -126,4 +128,4 @@ jobs:
 
       - name: Print preview URL
         run: |
-          echo "Preview URL: https://server-dev.airi-server-auth.pages.dev/ui/"
+          echo "Preview URL: ${{ vars.DEV_AUTH_UI_URL }}"

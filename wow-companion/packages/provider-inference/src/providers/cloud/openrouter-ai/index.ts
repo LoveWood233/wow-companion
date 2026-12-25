@@ -11,7 +11,7 @@ import { createOpenAICompatibleValidators } from '../../../validators'
 import { defineProvider } from '../../registry'
 
 export const OPENROUTER_ATTRIBUTION_HEADERS: Record<string, string> = {
-  'HTTP-Referer': 'https://github.com/LoveWood233/wow-airi-companion',
+  'HTTP-Referer': 'https://github.com/LoveWood233/wow-companion',
   'X-OpenRouter-Title': 'Project wow-companion',
 }
 

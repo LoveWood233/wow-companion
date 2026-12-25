@@ -11,6 +11,7 @@ import type {
 
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import StepModelSelection from './step-model-selection.vue'
 import StepProviderConfiguration from './step-provider-configuration.vue'
@@ -19,6 +20,7 @@ import StepWelcome from './step-welcome.vue'
 
 import { useAnalytics } from '../../../../composables/use-analytics'
 import { useConsciousnessStore } from '../../../../stores/modules/consciousness'
+import { useWowCompanionCardStore } from '../../../../stores/modules/wow-companion-card'
 import { useProviderConfigStore } from '../../../../stores/providers/config'
 import { useProviderStore } from '../../../../stores/providers/provider'
 
@@ -33,6 +35,10 @@ const props = withDefaults(defineProps<{
   extraSteps: () => [],
 })
 const emit = defineEmits<Emits>()
+const { t } = useI18n()
+const cardStore = useWowCompanionCardStore()
+const saving = ref(false)
+const saveFailed = ref(false)
 const step = ref(0)
 const direction = ref<'next' | 'previous'>('next')
 const pendingProviderConfig = ref<ProviderConfigData | null>(null)
@@ -159,6 +165,7 @@ const allSteps = computed<OnboardingStep[]>(() => {
     {
       id: 'model-selection',
       component: StepModelSelection,
+      props: () => ({ saving: saving.value }),
     },
   ]
 
@@ -170,6 +177,28 @@ const isLastStep = computed(() => step.value === allSteps.value.length - 1)
 const currentStepProps = computed(() => currentStep.value?.props?.() ?? {})
 
 async function handleSave() {
+  if (saving.value)
+    return
+
+  // Chat reads the character's persisted modules, including in a newly opened window.
+  const provider = selectedProviderId.value
+  const model = consciousnessStore.activeModel
+  saving.value = true
+  saveFailed.value = false
+  try {
+    if (!provider || !model || !await cardStore.updateActiveCardConsciousness({ provider, model })) {
+      saveFailed.value = true
+      return
+    }
+  }
+  catch {
+    saveFailed.value = true
+    return
+  }
+  finally {
+    saving.value = false
+  }
+
   trackOnboardingStepCompleted(currentStep.value?.id ?? 'unknown')
   trackOnboardingCompleted({
     selected_provider_type: selectedProviderType.value,
@@ -204,12 +233,13 @@ async function navigateNext() {
 }
 
 async function navigatePrevious() {
-  if (!currentStep.value || step.value <= 0)
+  if (saving.value || !currentStep.value || step.value <= 0)
     return
 
   if (!(await canPassGuard(currentStep.value.beforePrev)))
     return
 
+  saveFailed.value = false
   direction.value = 'previous'
   step.value--
 }
@@ -232,6 +262,9 @@ onMounted(() => {
         :on-previous="requestPreviousStep"
       />
     </Transition>
+    <p v-if="saveFailed" role="alert" class="mt-2 text-sm text-red-600 dark:text-red-400">
+      {{ t('settings.pages.providers.catalog.edit.config.save-error') }}
+    </p>
   </div>
 </template>
 

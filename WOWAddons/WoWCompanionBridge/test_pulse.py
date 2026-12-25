@@ -4,7 +4,7 @@ import unittest
 
 from connection import ConnectionReader
 from geometry import Image
-from protocol import FrameError, decode_frame, encode_frame, pixels_for_frame
+from protocol import FrameError, LootError, decode_frame, encode_frame, pixels_for_frame
 from state import CompanionState
 from test_bridge import snapshot
 from test_connection import FakeWindows
@@ -190,7 +190,7 @@ class PulseTests(unittest.TestCase):
         self.assertEqual(waiting["status"], "waiting")
         self.assertIsNone(waiting["snapshot"])
         self.assertTrue(waiting["needsProfile"])
-        self.assertIn("/reload", waiting["error"])
+        self.assertIn("自动补发", waiting["error"])
         self.state.ingest(snapshot())
         self.state.ingest(pulse())
         self.assertNotIn("needsProfile", self.state.view())
@@ -239,6 +239,37 @@ class PulseTests(unittest.TestCase):
         self.state.ingest(pulse(2, s="reload-session"))
         self.assertEqual(self.state.view()["snapshot"]["profileObservedAt"], 1700000010000)
 
+    def test_refresh_uses_new_observation_time_and_rejects_stale_or_repeated_data(self):
+        self.state.ingest(snapshot())
+        self.state.ingest(pulse(2))
+        self.now = 3
+        current = snapshot(seq=3, tick=4, level=31, copper=99555)
+        self.state.ingest(current)
+        self.now = 4
+        self.state.ingest(current)
+        self.state.ingest(snapshot(seq=4, tick=3, level=29))
+        view = self.state.view()
+        self.assertEqual(view["snapshot"]["profileObservedAt"], 1700000003000)
+        self.assertEqual(view["ageSeconds"], 1)
+        self.assertEqual(view["snapshot"]["level"], 31)
+        self.assertEqual([event["type"] for event in view["events"]], ["connected"])
+
+    def test_occlusion_and_minimization_recover_silently_with_a_fresh_baseline(self):
+        reader = self.feed_frames([encode_frame(snapshot(tick=t)) for t in (1, 2, 3)])
+        self.state.ingest(pulse(4))
+        for index, reason in enumerate(("window-occluded", "window-minimized")):
+            self.state.frame_bmp = b"last-good"
+            reader.blocked(reason)
+            self.state.report_connection(reader.diagnostic, source_token=reader.source_token)
+            self.assertFalse(self.state.view()["frameAvailable"])
+            self.assertEqual(self.state.view()["status"], "waiting")
+            start = 5 + index * 4
+            reader = self.feed_frames([encode_frame(pulse(t, d=not index, p=LOCATION))
+                                       for t in range(start, start + 4)])
+            self.assertTrue(reader.proven)
+            self.assertEqual(self.state.view()["status"], "live")
+            self.assertEqual([event["type"] for event in self.state.view()["events"]], ["connected"])
+
     def test_low_health_event_captures_the_matching_combat_counter(self):
         self.state.ingest(snapshot())
         self.state.ingest(pulse(2, c=True))
@@ -280,6 +311,36 @@ class PulseTests(unittest.TestCase):
         events = [event for event in self.state.view()["events"] if event["type"] == "loot"]
         self.assertEqual([(event["itemId"], event["itemName"], event["quantity"]) for event in events],
                          [(2589, "亚麻布", 3), (2589, None, 3)])
+        self.assertTrue(all("lootCategory" not in event for event in events))
+
+    def test_loot_categories_reach_status_once_per_observation_in_both_games(self):
+        categories = ("material", "quest", "equipment", "other")
+        for game, protocol in (("retail", "WCP1"), ("forever", "WCF1")):
+            with self.subTest(game=game):
+                state = CompanionState(game=game)
+                state.ingest(snapshot())
+                cursor = state.view()["eventCursor"]
+                for identifier, category in enumerate(categories, 1):
+                    frame = encode_frame(loot(identifier, category=category), protocol)
+                    message = decode_frame(frame, protocol)
+                    state.ingest(message)
+                    state.ingest(message)
+                    state.ingest(loot(identifier))
+                events = state.view(after=cursor)["events"]
+                self.assertEqual([event["lootCategory"] for event in events], list(categories))
+                self.assertTrue(all(event["type"] == "loot" for event in events))
+
+    def test_loot_rejects_unknown_categories_and_extra_fields_without_consuming_id(self):
+        self.state.ingest(snapshot())
+        for invalid in (None, True, 7, [], {}, "", "Material", "upgrade"):
+            with self.subTest(category=invalid), self.assertRaises(LootError):
+                encode_frame(loot(category=invalid))
+        with self.assertRaises(LootError):
+            encode_frame(loot(category="material", extra=True))
+        with self.assertRaises(FrameError):
+            self.state.ingest(loot(category="wrong"))
+        self.state.ingest(loot(category="quest"))
+        self.assertEqual(self.state.view()["events"][-1]["lootCategory"], "quest")
 
     def test_frozen_pulses_do_not_renew_live_state(self):
         self.state.ingest(snapshot())
@@ -309,7 +370,7 @@ class PulseTests(unittest.TestCase):
         self.assertEqual(current["inventory"], bag)
         self.assertEqual([event["type"] for event in current["events"]], ["connected", "zone"])
 
-    def test_missing_profile_after_proving_pulses_signals_reload(self):
+    def test_missing_profile_after_proving_pulses_waits_for_refresh(self):
         reader = self.feed_frames([encode_frame(pulse(tick)) for tick in (1, 2, 3)])
         self.assertTrue(reader.proven)
         self.assertTrue(self.state.view()["needsProfile"])

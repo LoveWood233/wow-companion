@@ -9,16 +9,12 @@ describe('auth origin policy', () => {
     })
 
     expect(getAuthTrustedOrigins({
-      PUBLIC_URL: 'https://api.airi.moeru.ai',
-      ADDITIONAL_TRUSTED_ORIGINS: [],
+      PUBLIC_URL: 'https://api.wow-companion.test',
+      ADDITIONAL_TRUSTED_ORIGINS: ['https://accounts.wow-companion.test'],
     }, request)).toEqual([
-      'https://api.airi.moeru.ai',
-      'https://airi.moeru.ai',
-      'https://accounts.wow-companion.test',
-      'https://server-dev.airi-server-auth.pages.dev',
-      'https://admin.airi.build',
-      'https://server-dev.airi-server-admin.pages.dev',
+      'https://api.wow-companion.test',
       'https://appleid.apple.com',
+      'https://accounts.wow-companion.test',
       'http://localhost:*',
       'http://127.0.0.1:*',
       'http://localhost:5173',
@@ -37,10 +33,11 @@ describe('auth origin policy', () => {
     expect(origins).not.toContain('ai.wow.companion://links')
   })
 
-  it('always trusts the first-party auth UI for email callbacks', () => {
+  it('requires an explicit origin for external email callbacks', () => {
+    expect(getTrustedOrigin('https://accounts.wow-companion.test')).toBe('')
     expect(getAuthTrustedOrigins({
       PUBLIC_URL: 'https://api.wow-companion.test',
-      ADDITIONAL_TRUSTED_ORIGINS: [],
+      ADDITIONAL_TRUSTED_ORIGINS: ['https://accounts.wow-companion.test'],
     })).toContain('https://accounts.wow-companion.test')
   })
 })

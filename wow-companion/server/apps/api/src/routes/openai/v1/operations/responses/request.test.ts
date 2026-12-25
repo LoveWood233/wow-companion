@@ -150,7 +150,7 @@ describe('stateless Responses request boundary', () => {
 })
 
 it('preserves search options, tool choice, sources and client-owned search history', () => {
-  const input = [{ type: 'web_search_call', id: 'ws-1', status: 'completed', action: { type: 'search', queries: ['wow-companion'], sources: [{ type: 'url', url: 'https://airi.moeru.ai' }] } }]
+  const input = [{ type: 'web_search_call', id: 'ws-1', status: 'completed', action: { type: 'search', queries: ['wow-companion'], sources: [{ type: 'url', url: 'https://web.wow-companion.test' }] } }]
   const tools = [{ type: 'web_search', external_web_access: false, filters: { allowed_domains: ['wow-companion.moeru.ai'] }, user_location: { type: 'approximate', country: 'JP' } }]
   const request = parseResponsesRequest({ input, tools, tool_choice: 'none', include: ['web_search_call.action.sources'] })
   expect(request.policy.input).toEqual(input)

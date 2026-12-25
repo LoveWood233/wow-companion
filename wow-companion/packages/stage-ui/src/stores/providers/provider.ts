@@ -976,7 +976,14 @@ export const useProviderStore = defineStore('provider', () => {
       await instance.dispose()
   }
 
-  const availableProvidersMetadata = computedAsync<ProviderMetadata[]>(async () => {
+  const availableProvidersMetadata = computedAsync<ProviderMetadata[]>(async (onCancel) => {
+    // A custom instance can disappear while we await an earlier provider.
+    // Stop the stale scan before looking up another ID from its old list.
+    let cancelled = false
+    onCancel(() => {
+      cancelled = true
+    })
+
     // Spread-read the overrides synchronously so this re-runs when a
     // server-driven availability flips: computedAsync uses watchEffect, which
     // only tracks reactive reads before the first `await` — the per-provider
@@ -985,6 +992,8 @@ export const useProviderStore = defineStore('provider', () => {
     const providers: ProviderMetadata[] = []
 
     for (const provider of allProvidersMetadata.value) {
+      if (cancelled)
+        break
       if (overrides[provider.id] === false)
         continue
 

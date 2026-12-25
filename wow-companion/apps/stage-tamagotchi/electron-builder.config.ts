@@ -13,7 +13,7 @@ import petActions from './src/shared/dsh-pet-actions.json'
 import { companionReleaseVersion, generateReleaseManifest, writeUpdateManifest } from './scripts/companion-release/files'
 import { companionBridgeFiles } from './src/shared/wow-delivery'
 
-const releasedPetClasses = ['战士', '猎人', '法师', '盗贼', '圣骑士', '术士', '牧师', '德鲁伊']
+const releasedPetClasses = ['战士', '猎人', '法师', '盗贼', '圣骑士', '术士', '牧师', '德鲁伊', '萨满']
 const petFiles = releasedPetClasses.flatMap(name => petActions.files.map(file => `${name}/${file}`))
 
 function hasXcode26OrAbove() {
@@ -39,10 +39,10 @@ function hasXcode26OrAbove() {
  * This is friendly to developers whose macOS and/or Xcode versions are below 26.
  */
 const useIconFormattedMacAppIcon = hasXcode26OrAbove()
-if (!useIconFormattedMacAppIcon) {
+if (isMacOS && !useIconFormattedMacAppIcon) {
   console.warn('[electron-builder/config] Warning: Xcode version is below 26. Using .icns format for macOS app icon.')
 }
-else {
+else if (isMacOS) {
   // NOTICE: This success-path message intentionally uses stderr via `console.warn`.
   // The artifact metadata CLI imports this config and is used in GitHub Actions
   // command substitution for `GITHUB_ENV`; writing this log to stdout would break
@@ -109,6 +109,11 @@ export default {
     '!**/node_modules/uiohook-napi/libuiohook{,/**}',
     '!**/.vscode/*',
     '!src/**/*',
+    // Linked workspaces contain browser tests and stories alongside application modules.
+    '!**/*.test.{ts,tsx,js,mjs,cjs}',
+    '!**/*.spec.{ts,tsx,js,mjs,cjs}',
+    '!**/*.story.vue',
+    '!**/__tests__/**',
     '!**/node_modules/**/{CHANGELOG.md,README.md,README,readme.md,readme}',
     '!**/node_modules/**/{.turbo,test,src,__tests__,tests,example,examples}',
     '**/node_modules/debug/**/*',
@@ -151,7 +156,7 @@ export default {
     { from: '../../../WOWAddons/packaging/Start-WoWCompanion.cmd', to: 'Start-WoWCompanion.cmd' },
     { from: '../../../WOWAddons/packaging/portable-readme.txt', to: '先读我.txt' },
     { from: '../../LICENSE', to: 'LICENSE-APPLICATION.txt' },
-    ...['WoWMapCompanion', 'WoWForeverCompanion', 'WoWMacroImport', 'WoWIntelAPI'].map(name => ({
+    ...['WoWMapCompanion', 'WoWForeverCompanion', 'WoWMacroImport'].map(name => ({
       from: `../../../WOWAddons/${name}`,
       to: `AddOns/${name}`,
       filter: ['*.lua', '*.toc', 'README.md'],
@@ -176,8 +181,8 @@ export default {
     version: companionReleaseVersion,
     name: 'wow-companion',
     main: 'out/main/index.js',
-    homepage: 'https://github.com/LoveWood233/wow-airi-companion',
-    repository: 'https://github.com/LoveWood233/wow-airi-companion',
+    homepage: 'https://github.com/LoveWood233/wow-companion',
+    repository: 'https://github.com/LoveWood233/wow-companion',
     license: 'MIT',
   },
   win: {
@@ -312,7 +317,7 @@ export default {
     description: '魔兽陪伴精灵提供魔兽世界角色状态、装备分析、插件管理和桌面语音陪伴。',
     executableName: 'wow-companion',
     artifactName: '${productName}-${version}-linux-${arch}.${ext}',
-    icon: 'build/icons/icon.png',
+    icon: 'build/icon.png',
   },
   appImage: {
     artifactName: '${productName}-${version}-linux-${arch}.${ext}',

@@ -75,7 +75,6 @@ export const OIDC_CLIENT_ID_ELECTRON = 'wow-companion-stage-electron'
 export const OIDC_CLIENT_ID_POCKET = 'wow-companion-stage-pocket'
 
 const DEFAULT_WEB_REDIRECT_URIS = [
-  'https://airi.moeru.ai/auth/callback',
   'http://localhost:5173/auth/callback',
   'http://localhost:4173/auth/callback',
 ]

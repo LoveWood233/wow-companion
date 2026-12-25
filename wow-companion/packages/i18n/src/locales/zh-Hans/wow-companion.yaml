@@ -34,7 +34,9 @@ connection-details:
     window-hidden: 游戏窗口不可见，请恢复可见窗口。
     multiple-windows: 发现多个同版本游戏窗口，暂不自动选择；请仅保留一个待连接窗口。
     window-changed: 读取期间窗口身份或位置发生变化，正在重新验证。
-    grid-unreadable: 未读到可验证网格。请确认配套插件已启用、网格可见、未被遮挡，并检查手动校准起点。
+    grid-unreadable: 未发现清晰的游戏网格，请检查插件开关、显示缩放和校准坐标。
+    window-occluded: 当前桥接无法读取被遮住的传输码。请更新并重启魔兽陪伴精灵，以便直接采集游戏窗口。
+    grid-invalid: 网格数据未通过校验，正在自动重试。若持续出现，请核对游戏版本和插件版本。
     access-denied: Windows 拒绝访问游戏窗口或采集资源，请检查进程权限。
     capture-failed: 本机画面读取失败，请检查窗口状态后重试。
     calibration-save-failed: 新位置已验证但保存失败，原校准仍保留，请检查配置目录写入权限后重试。
@@ -137,7 +139,7 @@ setup:
     connection-disabled: 尚未开启该版本的陪伴连接，请在连接设置中手动开启。
     demo-not-live: 当前为演示数据，不能作为真实角色连接通过。
     live-character: 已收到当前版本真实角色的有效近期画面数据。
-    calibrate: 尚未收到有效真实角色数据。请进入游戏、保持数据码无遮挡，并检查坐标和格宽。
+    calibrate: 尚未收到角色数据。请登录角色，确认插件已开启传输码，游戏窗口未最小化。若仍未连接，请检查坐标和格宽。
     chat-configure: 请先选择聊天服务和模型，再点击测试。
     chat-response: 当前服务和模型已返回非空测试回复。
     speech-configure: 请先配置语音服务、模型和音色，再试听。
@@ -181,8 +183,8 @@ guide:
       body: 选择语音服务、模型与音色，使用试听确认能听到声音。需要语音输入时，再到听觉设置配置识别服务和麦克风。只使用文字聊天时可跳过。
     connection:
       title: 连接你的魔兽世界角色
-      retail: 将 WoWMapCompanion 安装到正式服的 Interface/AddOns，启用插件并进入角色。Windows 发行包已内置 Python。开发模式需安装 Python 3.10 或更新版本。开启陪伴连接，保持左上角 64×64 数据传输码无遮挡，按游戏客户区位置校准，确认状态显示当前角色而非演示数据。
-      forever: 将 WoWForeverCompanion 安装到无限服实际使用的 Interface/AddOns，完整重启游戏并进入角色。Windows 发行包已内置 Python。开发模式需安装 Python 3.10 或更新版本。开启无限服陪伴连接，保持 64×64 数据传输码无遮挡并校准；客户端接口兼容性仍需实机核对。
+      retail: 将 WoWMapCompanion 安装到正式服的 Interface/AddOns，启用插件并登录角色。Windows 发行包已内置 Python。开发模式需安装 Python 3.10 或更新版本。开启陪伴连接并保持传输码开启。请勿最小化游戏窗口。桌宠可以遮住 64×64 传输码。请确认连接状态显示当前角色。
+      forever: 将 WoWForeverCompanion 安装到无限服的 Interface/AddOns，完整重启游戏并登录角色。Windows 发行包已内置 Python。开发模式需安装 Python 3.10 或更新版本。开启无限服陪伴连接并保持传输码开启。请勿最小化游戏窗口。桌宠可以遮住 64×64 传输码。请确认连接状态显示当前角色。
     chatter:
       title: 调整提醒与闲聊节奏
       body: 普通闲聊、截图闲聊和地图逸闻分别设置。先使用较低的互动频率，并检查静音及战斗免打扰。截图闲聊需要视觉、聊天和语音服务，开启前留意调用费用。
@@ -211,7 +213,7 @@ connection: 游戏连接
 last-seen: 最近有效画面
 demo-warning: 当前为演示数据，不代表真实游戏角色。
 model-required: 'AI闲聊需要配置聊天服务和模型；游戏事件提醒可直接使用语音或文字。'
-start-bridge: 开启陪伴连接后，魔兽陪伴精灵会自动启动本机桥接，无需单独操作。请保持插件数据传输码可见。Windows 发行包已内置 Python。开发模式需安装 Python 3.10 或更新版本。
+start-bridge: 开启陪伴连接后，魔兽陪伴精灵会自动启动本机桥接，直接从游戏窗口读取传输码。桌宠可以遮住传输码。请保持插件传输码开启，不要最小化游戏窗口。Windows 发行包已内置 Python。开发模式需安装 Python 3.10 或更新版本。
 player: 当前角色
 level: 等级
 zone-label: 所在区域
@@ -231,8 +233,14 @@ exploring: 探索中
 current: 当前有效
 historical: 上次已知状态
 no-character: 尚未读取到角色。请检查桥接服务和屏幕坐标。
-sync-character-profile: 已读到插件信号。请在游戏内输入 /reload，同步当前角色资料。
+sync-character-profile: 已收到插件心跳，正在等待插件自动补发当前角色资料。
 preferences: 陪伴偏好
+loot-preferences:
+  title: 获取物品时提醒
+  description: 选择需要语音或气泡提醒的物品。关闭提醒不影响物品记录和游戏内换装确认。
+  lootUpgrades: 比当前同部位装备更好的装备
+  lootMaterials: 专业材料
+  lootQuestItems: 任务物品
 preferences-description: 离开此页面后连接仍会继续。仅主角色窗口生成回应，避免多窗口重复播报。
 options:
   enabled: 开启陪伴
@@ -255,13 +263,14 @@ hints:
 cooldown: 两次回应的最小间隔（秒）
 cooldown-description: 可设 0～300 秒。间隔期间只保留一个近期事件。
 capture: 屏幕位置校准
+capture-drag: 非战斗时，先退出文字输入，再按住 Shift，用鼠标左键拖动游戏内的数据传输码。松开左键即可定位。
 capture-description: 默认每格 1 个物理像素，占用 64×64 像素，已是当前黑白编码格式的最小尺寸。坐标按桌面物理像素填写。
 capture-x: 编码区左侧 X
 capture-y: 编码区顶部 Y
 cell-size: 单元格大小（像素）
 poll-ms: 采集间隔（毫秒）
 pause-capture: 暂停采集
-capture-help: 在游戏输入 /wowc compact 缩至 64×64，再用 /wowc status 查看起点。保持传输码无遮挡。若单像素显示模糊，可用 /wowc cell 2，并将这里的单元格大小改为 2。
+capture-help: 在游戏输入 /wowc compact 缩至 64×64，桥接会自动定位传输码。用 /wowc status 查看起点。若单像素显示模糊，可用 /wowc cell 2，并将这里的单元格大小改为 2。
 save-preferences: 保存陪伴偏好
 save-capture: 应用校准
 saved: 已保存。
@@ -324,12 +333,12 @@ versions:
   retail:
     name: 魔兽世界正式服
     description: 正式服专用的陪伴设置与金币记录。
-    capture-help: 正式服输入 /wowc compact 缩至 64×64，再用 /wowc status 查看起点。窗口边框或其他显示器会改变桌面坐标。保持传输码无遮挡。若单像素显示模糊，可用 /wowc cell 2，并将这里的单元格大小改为 2。
+    capture-help: 正式服输入 /wowc compact 缩至 64×64，桥接会自动定位传输码。用 /wowc status 查看起点。窗口边框或其他显示器会改变桌面坐标。若单像素显示模糊，可用 /wowc cell 2，并将这里的单元格大小改为 2。
   forever:
     name: 魔兽世界：无限
     description: 无限服独立的陪伴设置与金币记录。
     preview: 当前为客户端开放前的预备版本，真实游戏兼容性需待开放后验证。陪伴连接默认关闭。
-    capture-help: 安装无限服插件后，输入 /wowf compact 缩至 64×64，再用 /wowf status 查看起点。填写该客户端的桌面坐标，并保持传输码无遮挡。若单像素显示模糊，可用 /wowf cell 2，并将这里的单元格大小改为 2。
+    capture-help: 无限服输入 /wowf compact 缩至 64×64，桥接会自动定位传输码。用 /wowf status 查看起点。若需手动校准，请填写桌面坐标。若单像素显示模糊，可用 /wowf cell 2，并将这里的单元格大小改为 2。
 
 level-history:
   title: 角色等级历史
@@ -491,6 +500,7 @@ equipment-swaps:
     '18': 远程
     '19': 战袍
 equipment-prompt:
+  upgrade: '恭喜获得新装备{name}，又变强了！{reason}'
   review: '获得新装备{name}，获得时对比装等 {oldLevel} → {newLevel}。{reason}，暂不能仅凭装等判断是否更好，请打开背包比较属性和装备限制后决定是否换装。'
   message: '恭喜获得新装备{name}，又变强了！{reason}请在游戏内确认换装。'
   message-player: '{player}，恭喜获得新装备{name}，又变强了！{reason}请在游戏内确认换装。'
@@ -550,7 +560,7 @@ loadout:
   description: 登录、获取新装备和换装后，插件重新采集全部 19 个穿戴槽位。魔兽陪伴精灵按角色保存最新快照，供聊天参考。
   characters: 已保存的角色
   waiting: 正在等待本次登录的全套装备快照，已有记录仅代表上次采集时的装备。
-  empty: 尚未收到穿戴装备快照。请登录角色、加载新版插件，并保持传输码可见。
+  empty: 尚未收到穿戴装备快照。请登录角色，确认新版插件已开启传输码，游戏窗口未最小化。
   received: 桌面接收时间
   observed: 游戏采集时间
   historical: 以下为最近一次记录的快照，不代表持续实时查看穿戴栏。
@@ -1034,6 +1044,9 @@ archives:
   diagnostics: '连接诊断与采集设置'
   activity: '事件与演示'
 fixed-notices:
+  another-level_up: '{player}，{level}级！这一刻值得咱们击个掌。'
+  another-death: '{player}，先缓口气吧。我就在这儿陪你。'
+  another-revive: '{player}，回来啦！咱们慢慢走，不赶时间。'
   level_gate: '前面的区域，以后再来探索吧'
   level_up: '{player}，恭喜升到{level}级，你又变强了。'
   death: '{player}，这次倒下不是旅途的终点。我陪你再来。'
@@ -1062,3 +1075,67 @@ player-address:
   saved: 称呼已保存。
   invalid: 请输入 1～40 个字符，不能包含换行或控制字符。
   conversation-hint: 也可以在对话中说“喊我小明”，直接保存为固定称呼。
+blue-posts:
+  menu: 查看官方蓝贴汇总信息
+  title: 官方蓝贴汇总
+  prompt:
+    hotfix: 最近的官方蓝贴有热修改动，现在查看吗？
+    updates: 官方发布了新的蓝贴，现在查看吗？
+    countdown: '{seconds} 秒后关闭'
+    accept: 是
+    dismiss: 否
+  startup: 自上次启动以来
+  week: 近 7 天
+  timezone: 北京时间
+  updated: '更新于 {time}'
+  total: '共 {count} 条更新'
+  category:
+    all: 全部更新
+    class: 职业改动
+    game: 游戏改动
+    other: 其他消息
+  edition:
+    all: 全部版本
+    forever: 无限服
+    retail: 正式服
+    classic: 怀旧服
+    general: 通用
+  source:
+    all: 全部来源
+    china: 魔兽世界国服官网
+    news: 美服官网（英文）
+    forums: 美服官方论坛（英文）
+  hotfix: 热修
+  original: 查看原文
+  loading: 正在获取官方蓝贴…
+  unavailable: '{sources} 的蓝贴未能完整获取，部分更新可能缺失。'
+  error: 无法加载蓝贴汇总。
+  link-error: 无法打开蓝贴原文。
+  retry: 重试
+  empty: 这段时间没有新的官方蓝贴。
+  missing: 暂无可显示的蓝贴。
+  no-match: 没有符合筛选条件的蓝贴。
+  reset: 清除筛选
+  personal:
+    title: '你的职业改动'
+    expand: '展开全部 {count} 条'
+    collapse: '收起'
+    notice: '{name}，来看看{date}蓝贴里的{className}改动。{change}'
+    notice-us: '{name}，来看看{date}美服蓝贴里的{className}改动。{change}'
+    classes:
+      WARRIOR: '战士'
+      HUNTER: '猎人'
+      MAGE: '法师'
+      ROGUE: '盗贼'
+      PALADIN: '圣骑士'
+      WARLOCK: '术士'
+      PRIEST: '牧师'
+      DRUID: '德鲁伊'
+      SHAMAN: '萨满'
+      DEATHKNIGHT: '死亡骑士'
+      MONK: '武僧'
+      DEMONHUNTER: '恶魔猎手'
+      EVOKER: '唤魔师'
+      WITCH: '魔巫'
+      SLAYER: '杀戮者'
+      INQUISITOR: '审判官'

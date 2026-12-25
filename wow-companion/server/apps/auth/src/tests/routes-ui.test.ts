@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildAuthUiRedirectUrl, buildAuthUiUrl, resolveAuthUiUrl } from '../routes'
+import { buildAuthUiRedirectUrl, buildAuthUiUrl } from '../routes'
 
 describe('auth UI URL helpers', () => {
   it('builds auth UI URLs under the configured auth base path', () => {
@@ -26,20 +26,21 @@ describe('auth UI URL helpers', () => {
     )
   })
 
-  it('routes server-dev default auth UI redirects to the matching Pages branch', () => {
+  it('keeps the configured sign-in UI for a development server', () => {
     expect(buildAuthUiRedirectUrl(
       'https://accounts.wow-companion.test/ui',
       'https://api-dev.wow-companion.test/auth/sign-in?client_id=wow-companion-stage-web',
       'https://api-dev.wow-companion.test',
     )).toBe(
-      'https://server-dev.airi-server-auth.pages.dev/ui/sign-in?client_id=wow-companion-stage-web&api_server_url=https%3A%2F%2Fapi-dev.wow-companion.test',
+      'https://accounts.wow-companion.test/ui/sign-in?client_id=wow-companion-stage-web&api_server_url=https%3A%2F%2Fapi-dev.wow-companion.test',
     )
   })
 
-  it('keeps an explicitly configured auth UI URL for server-dev', () => {
-    expect(resolveAuthUiUrl(
-      'https://auth-preview.example/ui',
-      'https://api-dev.wow-companion.test',
-    )).toBe('https://auth-preview.example/ui')
+  it('routes local sign-in to the local UI', () => {
+    expect(buildAuthUiRedirectUrl(
+      'http://localhost:5174/ui',
+      'http://localhost:6112/auth/sign-in',
+      'http://localhost:6112',
+    )).toBe('http://localhost:5174/ui/sign-in?api_server_url=http%3A%2F%2Flocalhost%3A6112')
   })
 })

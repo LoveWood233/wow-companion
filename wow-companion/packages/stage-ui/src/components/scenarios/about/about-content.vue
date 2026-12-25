@@ -15,7 +15,7 @@ const props = withDefaults(defineProps<{
   highlight: '',
   subtitle: '',
   links: () => ([
-    { label: 'GitHub', href: 'https://github.com/LoveWood233/wow-airi-companion', icon: 'i-simple-icons:github' },
+    { label: 'GitHub', href: 'https://github.com/LoveWood233/wow-companion', icon: 'i-simple-icons:github' },
   ]),
 })
 

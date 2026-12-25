@@ -18,8 +18,32 @@ local function Tomorrow(t)
     return {year=y, month=m, monthDay=d}
 end
 
+local function ReadSeconds(fn, limit)
+    if type(fn) ~= "function" then return nil end
+    local ok, value = pcall(fn)
+    if not ok or (issecretvalue and issecretvalue(value)) then return nil end
+    if type(value) == "number" and value >= 1 and value <= limit and value == math.floor(value) then return value end
+end
+
+-- Compare the realm clock with Unix time. The player's OS time zone can differ.
+local function RealmOffset(now, epoch)
+    if not now.hour or not now.minute then return nil end
+    local y = now.year - 1
+    local days = y * 365 + math.floor(y / 4) - math.floor(y / 100) + math.floor(y / 400) - 719162
+    local starts = {0,31,59,90,120,151,181,212,243,273,304,334}
+    days = days + starts[now.month] + now.monthDay - 1
+    if now.month > 2 and now.year % 4 == 0 and (now.year % 100 ~= 0 or now.year % 400 == 0) then
+        days = days + 1
+    end
+    local offset = days * 1440 + now.hour * 60 + now.minute - math.floor(epoch / 60)
+    -- A minute rollover between API reads must not become a guessed offset.
+    if offset >= -720 and offset <= 840 and offset % 15 == 0 then return offset end
+end
+
 function Calendar.Collect(now)
     local today, tomorrow = Day(now), Tomorrow(now)
+    local epoch = ReadSeconds(GetServerTime, 4102444800)
+    local remaining = ReadSeconds(C_DateAndTime and C_DateAndTime.GetSecondsUntilWeeklyReset, 8 * 86400)
     local month = C_Calendar.GetMonthInfo(0)
     local items, seen = {}, {}
     for _, day in ipairs({now, tomorrow}) do
@@ -69,7 +93,12 @@ function Calendar.Collect(now)
     end
     if #items > 32 then return nil end
     table.sort(items, function(a,b) return a.when .. a.action .. a.title < b.when .. b.action .. b.title end)
-    return {day=today, items=items}
+    local result = {day=today, items=items}
+    if epoch then
+        if remaining and epoch + remaining <= 4102444800 then result.nextWeeklyResetAt = epoch + remaining end
+        result.serverUtcOffsetMinutes = RealmOffset(now, epoch)
+    end
+    return result
 end
 
 function Calendar.Initialize(db, callback, interval)

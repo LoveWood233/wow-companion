@@ -14,7 +14,7 @@ import type { WowCompanionCard, WowCompanionExtension } from '../../types/wow-co
 import localeMessages from '@wow-companion/i18n/locales'
 
 import { errorMessageFrom } from '@moeru/std'
-import { StorageSerializers, useDocumentVisibility, watchDebounced } from '@vueuse/core'
+import { StorageSerializers, useDocumentVisibility } from '@vueuse/core'
 import { useLocalStorageManualReset } from '@wow-companion/stage-shared/composables'
 import { inspectLive2DModelControls } from '@wow-companion/stage-ui-live2d/controls/manifest'
 import { isLive2DControlEnabled } from '@wow-companion/stage-ui-live2d/controls/policy'
@@ -22,7 +22,7 @@ import { isEqual } from 'es-toolkit'
 import { nanoid } from 'nanoid'
 import { defineStore, getActivePinia, storeToRefs } from 'pinia'
 import { array, looseObject, object, parse, safeParse, string } from 'valibot'
-import { computed, ref, shallowRef, toRaw, watch } from 'vue'
+import { computed, getCurrentScope, ref, shallowRef, toRaw, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 
@@ -65,15 +65,20 @@ const CARDS_PATH = '/api/v1/character-cards'
 const SYNC_STATE_NAME = 'character-cards'
 
 /**
- * The text of the built-in description in every language. A device creates the
+ * The name and description of the built-in card in every language. A device creates the
  * built-in card once, in its language at that time. The language can change
- * later, so a stored description can come from another language than the
+ * later, so a stored name or description can come from another language than the
  * current one. None of these texts is an edit by the user.
  */
-const builtInDescriptions = Object.values(localeMessages).flatMap((messages) => {
+const builtInTranslations = Object.values(localeMessages).flatMap((messages) => {
   // A translation can lack the text until Crowdin delivers it. The language then shows the English text.
-  const parsed = safeParse(object({ base: object({ prompt: object({ prefix: string() }) }) }), messages)
-  return parsed.success ? [parsed.output.base.prompt.prefix] : []
+  const parsed = safeParse(object({
+    'base': object({ prompt: object({ prefix: string() }) }),
+    'companion-ui': object({ app: object({ name: string() }) }),
+  }), messages)
+  if (!parsed.success)
+    return []
+  return [{ name: parsed.output['companion-ui'].app.name, description: parsed.output.base.prompt.prefix }]
 })
 
 /** The members that every card needs before `newWowCompanionCard` can normalize it. */
@@ -786,7 +791,7 @@ export const useWowCompanionCardStore = defineStore('wow-companion-card', () => 
    * find the edits of the user.
    */
   const builtInCard = computed(() => newWowCompanionCard({
-    name: 'ReLU',
+    name: t('companion-ui.app.name'),
     version: '1.0.0',
     description: t('base.prompt.prefix'),
     extensions: {
@@ -818,7 +823,7 @@ export const useWowCompanionCardStore = defineStore('wow-companion-card', () => 
   /** The built-in card in every language. Only its parts that differ from all of them are edits. */
   const builtInVariants = computed(() => {
     const current = builtInCard.value
-    return [...new Set([current.description, ...builtInDescriptions])].map(description => ({ ...current, description }))
+    return [current, ...builtInTranslations.map(translation => ({ ...current, ...translation }))]
   })
 
   // The leader writes these after each run. Every window reads them to show the cloud state of a card.
@@ -1112,8 +1117,9 @@ export const useWowCompanionCardStore = defineStore('wow-companion-card', () => 
     }))
   }
 
+  const cardScope = getCurrentScope()
   async function requestCardSynchronization() {
-    if (userId.value === 'local')
+    if (!cardScope?.active || userId.value === 'local')
       return
 
     try {
@@ -1121,7 +1127,9 @@ export const useWowCompanionCardStore = defineStore('wow-companion-card', () => 
       await useWowCompanionCardStore(pinia).synchronizeCards()
     }
     catch (error) {
-      console.error('[character-card-sync] Failed to request synchronization:', errorMessageFrom(error))
+      // A closing window also cancels any pending request to the leader.
+      if (cardScope.active)
+        console.error('[character-card-sync] Failed to request synchronization:', errorMessageFrom(error))
     }
   }
 
@@ -1129,7 +1137,11 @@ export const useWowCompanionCardStore = defineStore('wow-companion-card', () => 
   // go to the leader. A run that finds no difference changes nothing, so the
   // request that follows a remote change ends the sequence.
   watch(userId, requestCardSynchronization)
-  watchDebounced(cards, requestCardSynchronization, { debounce: 1500, deep: true })
+  watch(cards, (_cards, _previous, onCleanup) => {
+    // Cancel on the next edit and when the window disposes its store.
+    const timer = setTimeout(requestCardSynchronization, 1500)
+    onCleanup(() => clearTimeout(timer))
+  }, { deep: true })
   // Turning the experimental flag on is itself a reason to run, because none
   // of the watchers above fired while it was off.
   watch(cloudSyncEnabled, (enabled) => {

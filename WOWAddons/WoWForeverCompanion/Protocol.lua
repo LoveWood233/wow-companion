@@ -210,7 +210,7 @@ function Protocol.Encode(snapshot)
     return Protocol.Frame(payload), payload, clean
 end
 
--- After login bootstrap the carrier publishes control flags and recent activity only.
+-- Pulses carry control flags and recent activity between full profiles.
 function Protocol.EncodePulse(snapshot, position, health, warning)
     local session, guid = snapshot.session, snapshot.guid
     if session == "" or guid == "" then return nil end

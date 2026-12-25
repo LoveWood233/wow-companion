@@ -106,9 +106,7 @@ jobs:
           if [ -z "$number" ]; then
             gh pr create --base main --head crowdin \
               --title 'chore(i18n): update translations' \
-              --body 'This PR contains updated translations from Crowdin. Created from [GitHub Actions](https://github.com/moeru-ai/airi/blob/main/.github/workflows/crowdin-cron-sync.yml).
-
-          You can review the source of translations [here](https://crowdin.com/project/proj-airi)'
+              --body 'This PR contains updated translations from Crowdin. Review the source translations in this repository.'
             number=$(gh pr list --head crowdin --state open --json number --jq '.[0].number')
           fi
           gh pr comment "$number" --body-file "$RUNNER_TEMP/locale-check.md" --edit-last --create-if-none

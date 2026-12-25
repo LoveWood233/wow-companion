@@ -34,7 +34,9 @@ connection-details:
     window-hidden: The game window is hidden. Restore a visible window.
     multiple-windows: Multiple matching windows were found. Keep one target game window open to avoid an automatic choice.
     window-changed: Window identity or position changed during capture. Verification restarts.
-    grid-unreadable: No valid grid was decoded. Check the addon, grid visibility, overlays, and manual calibration origin.
+    grid-unreadable: The grid is missing or unclear. Check the addon, display scale and calibration position.
+    window-occluded: This bridge cannot read a covered grid. Update and restart WoW Companion to capture the game window directly.
+    grid-invalid: The grid data failed validation. Retrying automatically. If this continues, check the game and addon versions.
     access-denied: Windows denied window or capture access. Check process permissions.
     capture-failed: Local capture failed. Check the window and retry.
     calibration-save-failed: The verified position could not be saved. The previous calibration remains. Check directory permissions and retry.
@@ -106,7 +108,7 @@ setup:
     connection-disabled: This game's companion connection is disabled. Enable it in connection settings.
     demo-not-live: Demo data does not prove a live character connection.
     live-character: Recent screen data identifies a live character for this game.
-    calibrate: No valid live character data was received. Enter the game, uncover the grid, and check its coordinates and cell size.
+    calibrate: No live character data yet. Log in to your character. Keep the addon grid on. If the game window is minimized, restore it. If the connection still fails, check the grid coordinates and cell size.
     chat-configure: Select a chat provider and model before testing.
     chat-response: The selected provider and model returned a nonempty test response.
     speech-configure: Configure a speech provider, model, and voice before previewing.
@@ -150,8 +152,8 @@ guide:
       body: Select a speech service, model, and voice, then run a preview. For voice input, configure Hearing and your microphone separately. Text chat works without speech.
     connection:
       title: Connect your Warcraft character
-      retail: Install WoWMapCompanion in Retail's Interface/AddOns folder. Enable it and enter the world. Windows releases include Python. Development mode requires Python 3.10 or later. Enable the companion connection. Keep the 64×64 telemetry grid visible and calibrate its screen position. Check that the displayed character is live, rather than demo data.
-      forever: Install WoWForeverCompanion in your Forever client's Interface/AddOns folder. Restart the game and enter the world. Windows releases include Python. Development mode requires Python 3.10 or later. Enable the Forever connection. Keep the 64×64 telemetry grid visible and calibrate its position. Check client API compatibility in the game.
+      retail: Install WoWMapCompanion in Retail's Interface/AddOns folder. Enable it and enter the world. Windows releases include Python. Development mode requires Python 3.10 or later. Enable the companion connection. Keep the addon grid on. Do not minimize the game window. Your desktop pet can cover the 64×64 grid. Check that the connection shows your current character.
+      forever: Install WoWForeverCompanion in your Forever client's Interface/AddOns folder. Restart the game and enter the world. Windows releases include Python. Development mode requires Python 3.10 or later. Enable the Forever connection. Keep the addon grid on. Do not minimize the game window. Your desktop pet can cover the 64×64 grid. Check that the connection shows your current character.
     chatter:
       title: Set your reminder and chatter pace
       body: Configure ordinary chatter, scenery chatter, and location lore separately. Check mute and combat settings. Scenery chatter requires vision, chat, and speech services and consumes provider usage.
@@ -180,7 +182,7 @@ connection: Game connection
 last-seen: Last observation
 demo-warning: This is simulated data. It does not describe a real character.
 model-required: 'AI chatter needs a chat provider and model. Game-event reminders can use speech or captions directly.'
-start-bridge: WoW Companion starts the local bridge when this connection is enabled. Keep the addon grid visible. Windows releases include Python. Development mode requires Python 3.10 or later.
+start-bridge: When you enable this connection, WoW Companion starts the local bridge automatically. It reads the grid directly from the game window. Your desktop pet can cover the grid. Keep the addon grid on. Do not minimize the game window. Windows releases include Python. Development mode requires Python 3.10 or later.
 player: Character
 level: Level
 zone-label: Location
@@ -200,9 +202,15 @@ exploring: Exploring
 current: Current
 historical: Last known state
 no-character: No character observation yet. Check the bridge and capture coordinates.
-sync-character-profile: The addon signal is visible. Enter /reload in the game to sync your character profile.
+sync-character-profile: The addon is sending heartbeats. Waiting for the current character profile to arrive automatically.
 preferences: Companion preferences
 preferences-description: The connection continues when you close this page. Only the main character window generates replies.
+loot-preferences:
+  title: Item pickup alerts
+  description: Choose items for voice or caption alerts. Turning off alerts keeps item records and in-game equipment prompts.
+  lootUpgrades: Better gear for the same slot
+  lootMaterials: Profession materials
+  lootQuestItems: Quest items
 options:
   enabled: Enable companion
   muted: Mute game reactions
@@ -224,13 +232,14 @@ hints:
 cooldown: Minimum seconds between reactions
 cooldown-description: From 0 to 300 seconds. Only one recent event waits during the cooldown.
 capture: Screen calibration
+capture-drag: Out of combat, leave any text field. Hold Shift and drag the in-game grid with the left mouse button. Release to place it.
 capture-description: The default grid uses one physical pixel per cell and occupies 64 × 64 pixels. This is the minimum size for this black-and-white format. Coordinates use physical desktop pixels.
 capture-x: Grid left (X)
 capture-y: Grid top (Y)
 cell-size: Cell size in pixels
 poll-ms: Capture interval in milliseconds
 pause-capture: Pause capture
-capture-help: Use /wowc compact for a 64 × 64 grid. Use /wowc status to read its origin. Keep the grid unobstructed. If one-pixel cells blur, use /wowc cell 2 and set Cell size to 2 here.
+capture-help: Use /wowc compact for a 64 × 64 grid. The bridge locates it automatically. Use /wowc status to read its origin. If one-pixel cells blur, use /wowc cell 2 and set Cell size to 2 here.
 save-preferences: Save preferences
 save-capture: Apply calibration
 saved: Saved.
@@ -293,12 +302,12 @@ versions:
   retail:
     name: World of Warcraft Retail
     description: Companion settings and gold records for Retail.
-    capture-help: Use /wowc compact for a 64 × 64 grid, then /wowc status to read its origin. Window borders and other monitors change desktop coordinates. Keep the grid unobstructed. If one-pixel cells blur, use /wowc cell 2 and set Cell size to 2 here.
+    capture-help: Use /wowc compact for a 64 × 64 grid. The bridge locates it automatically. Use /wowc status to read its origin. Window borders and other monitors change desktop coordinates. If one-pixel cells blur, use /wowc cell 2 and set Cell size to 2 here.
   forever:
     name: 'World of Warcraft: Forever'
     description: Independent companion settings and gold records for Forever.
     preview: This version is prepared before the client release. Live compatibility requires a check after release. The connection is disabled by default.
-    capture-help: After installing the Forever addon, use /wowf compact for a 64 × 64 grid. Use /wowf status to read its origin. Keep the grid unobstructed. If one-pixel cells blur, use /wowf cell 2 and set Cell size to 2 here.
+    capture-help: Use /wowf compact for a 64 × 64 grid. The bridge locates it automatically. Use /wowf status to read its origin. For manual calibration, enter desktop coordinates. If one-pixel cells blur, use /wowf cell 2 and set Cell size to 2 here.
 
 level-history:
   title: Character level history
@@ -460,6 +469,7 @@ equipment-swaps:
     '18': Ranged
     '19': Tabard
 equipment-prompt:
+  upgrade: 'Congratulations on your new {name}! {reason}'
   review: 'New equipment: {name}. Item level at acquisition: {oldLevel} → {newLevel}. {reason}. A higher item level alone does not confirm an upgrade. Compare its attributes and restrictions in your bags before changing equipment.'
   message: 'Congratulations on your new equipment, {name}! You have grown stronger. {reason} Confirm the equipment change in the game.'
   message-player: '{player}, congratulations on your new equipment, {name}! You have grown stronger. {reason} Confirm the equipment change in the game.'
@@ -519,7 +529,7 @@ loadout:
   description: Login, new equipment, and equipment changes refresh all 19 equipped slots. WoW Companion keeps the latest snapshot for each character.
   characters: Saved characters
   waiting: Waiting for this login's complete equipment snapshot. Existing records remain historical.
-  empty: No equipped-item snapshot received yet. Log in with the updated addon and keep the transfer grid visible.
+  empty: No equipped-item snapshot yet. Log in with the updated addon. Keep the grid on. If the game window is minimized, restore it.
   received: Received
   observed: Observed
   historical: This is the last recorded snapshot, not a continuous live equipment view.
@@ -1035,6 +1045,9 @@ archives:
   diagnostics: 'Connection diagnostics and capture settings'
   activity: 'Events and demos'
 fixed-notices:
+  another-level_up: 'Level {level}, {player}! High five!'
+  another-death: 'Take a breath, {player}. I’m right here with you.'
+  another-revive: 'Good to have you back, {player}. We can take our time.'
   level_gate: 'Come back to explore this area later.'
   level_up: '{player}, congratulations on reaching level {level}. You are getting stronger.'
   death: '{player}, this fall does not end our journey. I am here for another try.'
@@ -1063,3 +1076,67 @@ player-address:
   saved: Name saved.
   invalid: Enter 1 to 40 characters without line breaks or control characters.
   conversation-hint: You can also say “call me Alex” in chat to save a fixed custom name.
+blue-posts:
+  menu: View official blue post summary
+  title: Official blue posts
+  prompt:
+    hotfix: Blizzard posted new hotfixes. View the updates now?
+    updates: Blizzard shared new updates. View them now?
+    countdown: 'Closes in {seconds}s'
+    accept: 'Yes'
+    dismiss: 'No'
+  startup: Since your last launch
+  week: Last 7 days
+  timezone: Beijing time
+  updated: 'Last updated {time}'
+  total: 'No updates | 1 update | {count} updates'
+  category:
+    all: All updates
+    class: Class changes
+    game: Game changes
+    other: Other news
+  edition:
+    all: All versions
+    forever: Forever
+    retail: Retail
+    classic: Classic
+    general: General
+  source:
+    all: All sources
+    china: WoW China
+    news: US WoW news (English)
+    forums: US forums (English)
+  hotfix: Hotfix
+  original: Read original
+  loading: Checking for updates…
+  unavailable: 'Could not retrieve all posts from {sources}. Some updates may be missing.'
+  error: Could not load the summary.
+  link-error: Could not open the original post.
+  retry: Try again
+  empty: No official posts for this period.
+  missing: No posts available to display.
+  no-match: No posts match these filters.
+  reset: Clear filters
+  personal:
+    title: 'Changes for your class'
+    expand: 'Show all {count} changes'
+    collapse: 'Show less'
+    notice: '{name}, Blizzard posted a {className} update on {date}. Find the full list under Class changes. {change}'
+    notice-us: '{name}, Blizzard posted a US {className} update on {date}. Find the full list under Class changes. {change}'
+    classes:
+      WARRIOR: 'Warrior'
+      HUNTER: 'Hunter'
+      MAGE: 'Mage'
+      ROGUE: 'Rogue'
+      PALADIN: 'Paladin'
+      WARLOCK: 'Warlock'
+      PRIEST: 'Priest'
+      DRUID: 'Druid'
+      SHAMAN: 'Shaman'
+      DEATHKNIGHT: 'Death Knight'
+      MONK: 'Monk'
+      DEMONHUNTER: 'Demon Hunter'
+      EVOKER: 'Evoker'
+      WITCH: 'Witch'
+      SLAYER: 'Slayer'
+      INQUISITOR: 'Inquisitor'

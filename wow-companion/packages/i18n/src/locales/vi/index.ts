@@ -11,6 +11,7 @@ import settings from './settings.yaml'
 import stage from './stage.yaml'
 import tamagotchi from './tamagotchi'
 import wowAddons from './wow-addons.yaml'
+import wowAdventure from './wow-adventure.yaml'
 import wowAgreements from './wow-agreements.yaml'
 import wowCompanion from './wow-companion.yaml'
 import wowJournalVoice from './wow-journal-voice.yaml'
@@ -30,6 +31,7 @@ export default {
   'companion-errors': companionErrors,
   'companion-ui': companionUi,
   'wow-addons': wowAddons,
+  'wow-adventure': wowAdventure,
   'wow-agreements': wowAgreements,
   'wow-companion': wowCompanion,
   'wow-journal-voice': wowJournalVoice,

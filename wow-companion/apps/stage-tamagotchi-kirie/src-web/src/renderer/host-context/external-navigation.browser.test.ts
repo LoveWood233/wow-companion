@@ -32,7 +32,7 @@ describe('kirie external navigation', () => {
   it('opens a new-window HTTP link through Kirie Platform', () => {
     dispose = installExternalNavigation()
     const anchor = document.createElement('a')
-    anchor.href = 'https://airi.moeru.ai/docs/'
+    anchor.href = 'https://github.com/LoveWood233/wow-companion'
     anchor.target = '_blank'
     document.body.append(anchor)
 
@@ -40,17 +40,17 @@ describe('kirie external navigation', () => {
     anchor.dispatchEvent(event)
 
     expect(event.defaultPrevented).toBe(true)
-    expect(mocks.openExternalUrl).toHaveBeenCalledWith('https://airi.moeru.ai/docs/')
+    expect(mocks.openExternalUrl).toHaveBeenCalledWith('https://github.com/LoveWood233/wow-companion')
   })
 
   it('opens a new-window script request through Kirie Platform', () => {
     const originalOpen = window.open
     dispose = installExternalNavigation()
 
-    const openedWindow = window.open('https://airi.moeru.ai/docs/', '_blank')
+    const openedWindow = window.open('https://github.com/LoveWood233/wow-companion', '_blank')
 
     expect(openedWindow).toBeNull()
-    expect(mocks.openExternalUrl).toHaveBeenCalledWith('https://airi.moeru.ai/docs/')
+    expect(mocks.openExternalUrl).toHaveBeenCalledWith('https://github.com/LoveWood233/wow-companion')
 
     dispose()
     dispose = undefined

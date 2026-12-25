@@ -11,13 +11,16 @@ import shortWebmUrl from './__fixtures__/three-frames.webm?url'
 import DshPetStage from './dsh-pet-stage.vue'
 
 import { dshPetPackSchema } from '../../shared/dsh-pet'
+import { wowClassPetDefinitions } from '../../shared/wow-class-pets'
 import { PetVideo } from '../utils/pet-video'
 
 import 'virtual:uno.css'
 
 const root = `dsh-pet://classes/warrior/${'a'.repeat(64)}`
 const warriorIdleUrl = Object.values(import.meta.glob<string>('../../../../../../assets/video-webm/战士/待机呼吸休闲.webm', { eager: true, import: 'default', query: '?url' }))[0]
-const opened: { clip: PetVideo, loop: boolean }[] = []
+const shamanIdleUrl = Object.values(import.meta.glob<string>('../../../../../../assets/video-webm/萨满/待机呼吸休闲.webm', { eager: true, import: 'default', query: '?url' }))[0]
+const relayMedia = import.meta.glob<string>('../../../../../../assets/video-webm/{战士,萨满,法师}/{侧身急躁跑,待机呼吸休闲}.webm', { eager: true, import: 'default', query: '?url' })
+const opened: { clip: PetVideo, loop: boolean, media: Blob }[] = []
 const requests: string[] = []
 const nativeFetch = globalThis.fetch.bind(globalThis)
 const openWebm = PetVideo.open.bind(PetVideo)
@@ -32,7 +35,7 @@ beforeEach(() => {
   })
   vi.spyOn(PetVideo, 'open').mockImplementation(async (media, loop, signal) => {
     const clip = await openWebm(media, loop, signal)
-    opened.push({ clip, loop })
+    opened.push({ clip, loop, media })
     return clip
   })
 })
@@ -43,7 +46,7 @@ afterEach(() => {
   opened.length = 0
 })
 
-function fixture(initial = parse(dshPetPackSchema, { ...manifest, id: 'wow-class-warrior', name: '战士', baseUrl: root }), randomWhenIdle = false) {
+function fixture(initial = parse(dshPetPackSchema, { ...manifest, id: 'wow-class-warrior', name: '战士', baseUrl: root }), randomWhenIdle = false, classRelay = false) {
   const pack = ref(initial)
   const paused = ref(false)
   const sleeping = ref(false)
@@ -55,6 +58,7 @@ function fixture(initial = parse(dshPetPackSchema, { ...manifest, id: 'wow-class
   const scale = ref(1)
   const state = ref<'pending' | 'loading' | 'mounted'>('pending')
   const error = vi.fn()
+  const reset = vi.fn()
   const pointerHeld = vi.fn()
   const dragMove = vi.fn()
   const stage = ref<InstanceType<typeof DshPetStage>>()
@@ -62,6 +66,7 @@ function fixture(initial = parse(dshPetPackSchema, { ...manifest, id: 'wow-class
     setup: () => () => h('div', { style: { width: '640px', height: '360px' } }, [h(DshPetStage, {
       'ref': stage,
       'pack': pack.value,
+      'classRelay': classRelay,
       'paused': paused.value,
       'sleeping': sleeping.value,
       'gameActivity': gameActivity.value,
@@ -76,11 +81,12 @@ function fixture(initial = parse(dshPetPackSchema, { ...manifest, id: 'wow-class
       'onUpdate:sleeping': value => sleeping.value = value,
       'onUpdate:facing': value => facing.value = value,
       'onError': error,
+      'onReset': reset,
       'onPointerHeld': pointerHeld,
       'onDragMove': dragMove,
     })]),
   }))
-  return { pack, paused, sleeping, gameActivity, thinking, speaking, interactionActive, facing, scale, state, error, stage, screen, pointerHeld, dragMove }
+  return { pack, paused, sleeping, gameActivity, thinking, speaking, interactionActive, facing, scale, state, error, reset, stage, screen, pointerHeld, dragMove }
 }
 
 async function mountedStage(value: ReturnType<typeof fixture>) {
@@ -132,6 +138,171 @@ function sendMouse(type: 'mousePressed' | 'mouseReleased' | 'mouseMoved', point:
     clickCount: 1,
   })
 }
+
+function classPack(directory: 'mage' | 'warrior' | 'shaman') {
+  const definition = wowClassPetDefinitions.find(entry => entry.directory === directory)!
+  return parse(dshPetPackSchema, { ...manifest, id: `wow-class-${directory}`, name: definition.name, baseUrl: root.replace('/warrior/', `/${directory}/`) })
+}
+
+async function relayStage(intercept?: (path: string) => Promise<Response | undefined>) {
+  const sources = new WeakMap<Blob, string>()
+  const paths: string[] = []
+  vi.mocked(globalThis.fetch).mockImplementation(async (input, options) => {
+    const url = new URL(input instanceof Request ? input.url : String(input), document.baseURI)
+    if (url.protocol !== 'dsh-pet:')
+      return nativeFetch(input, options)
+    const [, directory, , file] = decodeURIComponent(url.pathname).split('/')
+    const name = wowClassPetDefinitions.find(entry => entry.directory === directory)!.name
+    const path = `${name}/${file}`
+    paths.push(path)
+    const override = await intercept?.(path)
+    if (override)
+      return override
+    const response = await nativeFetch(relayMedia[`../../../../../../assets/video-webm/${path}`] ?? shortWebmUrl, options)
+    const read = response.blob.bind(response)
+    vi.spyOn(response, 'blob').mockImplementation(async () => {
+      const blob = await read()
+      sources.set(blob, path)
+      return blob
+    })
+    return response
+  })
+  const value = fixture(classPack('warrior'), false, true)
+  const canvas = await mountedStage(value)
+  const active = () => opened.filter(({ clip }) => clip.video.hasAttribute('src')).map(({ media }) => sources.get(media))
+  value.reset.mockClear()
+  return { value, canvas, paths, active }
+}
+
+function hasRunner(canvas: HTMLCanvasElement, fraction: number) {
+  const x = Math.floor(canvas.width * fraction)
+  const y = Math.floor(canvas.height / 2)
+  const pixels = canvas.getContext('2d')!.getImageData(x, y, Math.ceil(canvas.width / 5), 1).data
+  return pixels.some((v, i) => i % 4 === 3 && v > 200)
+}
+
+describe('class relay on the desktop', () => {
+  it.each(['wow-class-warrior', 'custom-preview'])('skips the relay when a warrior switches to %s', async (id) => {
+    const { value, active } = await relayStage()
+    const original = playing().clip
+    value.pack.value = { ...value.pack.value, id, baseUrl: root.replace('a'.repeat(64), 'b'.repeat(64)) }
+    await vi.waitFor(() => expect(original.video.hasAttribute('src')).toBe(false))
+    await mountedStage(value)
+    expect(active()).toEqual(['战士/待机呼吸休闲.webm'])
+    expect(opened).toHaveLength(2)
+    expect(value.error).not.toHaveBeenCalled()
+  })
+
+  it('keeps the visible pet until both runners are ready, then pauses and resumes the handoff', async () => {
+    const ready = Promise.withResolvers<void>()
+    const { value, canvas, paths, active } = await relayStage(async (path) => {
+      if (path === '萨满/侧身急躁跑.webm')
+        await ready.promise
+      return undefined
+    })
+    expect(active()).toEqual(['战士/待机呼吸休闲.webm'])
+    value.pack.value = classPack('shaman')
+    value.gameActivity.value = { identity: 'new-login', afk: false, campfire: false }
+    await vi.waitFor(() => expect(paths).toContain('萨满/侧身急躁跑.webm'))
+    expect(value.state.value).toBe('mounted')
+    expect(hasRunner(canvas, 0.4)).toBe(true)
+    ready.resolve()
+    await vi.waitFor(() => {
+      expect(hasRunner(canvas, 0)).toBe(true)
+      expect(hasRunner(canvas, 0.8)).toBe(true)
+    }, { timeout: 3_000, interval: 20 })
+    value.paused.value = true
+    await nextTick()
+    expect(active()).toContain('战士/侧身急躁跑.webm')
+    expect(active()).toContain('萨满/侧身急躁跑.webm')
+    const frozen = canvas.toDataURL()
+    await new Promise(resolve => setTimeout(resolve, 200))
+    expect(canvas.toDataURL()).toBe(frozen)
+    value.paused.value = false
+    await vi.waitFor(() => expect(active()).toEqual(['萨满/待机呼吸休闲.webm']), { timeout: 3_000 })
+    expect(hasRunner(canvas, 0.4)).toBe(true)
+    expect(paths.filter(path => path === '战士/侧身急躁跑.webm')).toHaveLength(1)
+    expect(value.reset).not.toHaveBeenCalled()
+    expect(value.error).not.toHaveBeenCalled()
+  }, 8_000)
+
+  it('discards a delayed login when the next class arrives', async () => {
+    const delayed = Promise.withResolvers<void>()
+    const { value, paths, active } = await relayStage(async (path) => {
+      if (path === '萨满/待机呼吸休闲.webm')
+        await delayed.promise
+      return undefined
+    })
+    value.pack.value = classPack('shaman')
+    await vi.waitFor(() => expect(paths).toContain('萨满/待机呼吸休闲.webm'))
+    value.pack.value = classPack('mage')
+    await vi.waitFor(() => expect(paths).toContain('法师/待机呼吸休闲.webm'))
+    delayed.resolve()
+    await vi.waitFor(() => expect(active()).toEqual(['法师/待机呼吸休闲.webm']), { timeout: 4_000 })
+    expect(value.state.value).toBe('mounted')
+    expect(value.error).not.toHaveBeenCalled()
+  }, 7_000)
+
+  it('releases both running videos if a third class takes over mid-relay', async () => {
+    const { value, canvas, active } = await relayStage()
+    value.pack.value = classPack('shaman')
+    await vi.waitFor(() => expect(active()).toContain('萨满/侧身急躁跑.webm'))
+    value.pack.value = classPack('mage')
+    await vi.waitFor(() => expect(active()).toEqual(['法师/待机呼吸休闲.webm']), { timeout: 4_000 })
+    expect(hasRunner(canvas, 0.4)).toBe(true)
+    expect(value.reset).not.toHaveBeenCalled()
+    expect(value.error).not.toHaveBeenCalled()
+  }, 6_000)
+
+  it('defers the relay until the current drag ends', async () => {
+    const { value, canvas, active } = await relayStage()
+    const point = petBodyPoint(canvas)
+    const moved = { x: point.x + 24 * point.scale, y: point.y }
+    await sendMouse('mousePressed', point)
+    try {
+      await sendMouse('mouseMoved', moved)
+      await vi.waitFor(() => expect(active()).toContain('战士/被鼠标拖拽悬空反馈.webm'))
+      value.pack.value = classPack('shaman')
+      await nextTick()
+      expect(value.pointerHeld.mock.calls).toEqual([[true]])
+      expect(active()).toContain('战士/被鼠标拖拽悬空反馈.webm')
+    }
+    finally {
+      await sendMouse('mouseReleased', moved)
+    }
+    await vi.waitFor(() => expect(active()).toContain('萨满/侧身急躁跑.webm'), { timeout: 2_000 })
+    expect(value.pointerHeld.mock.calls).toEqual([[true], [false]])
+    expect(value.error).not.toHaveBeenCalled()
+  })
+
+  it('lets a new drag take priority over a relay already in motion', async () => {
+    const { value, canvas, active } = await relayStage()
+    value.pack.value = classPack('shaman')
+    await vi.waitFor(() => expect(active()).toContain('萨满/侧身急躁跑.webm'))
+    const point = petBodyPoint(canvas)
+    const moved = { x: point.x + 24 * point.scale, y: point.y }
+    await sendMouse('mousePressed', point)
+    try {
+      await sendMouse('mouseMoved', moved)
+      await vi.waitFor(() => expect(active()).toEqual(['萨满/被鼠标拖拽悬空反馈.webm']))
+      expect(value.dragMove).toHaveBeenCalledOnce()
+    }
+    finally {
+      await sendMouse('mouseReleased', moved)
+    }
+    await vi.waitFor(() => expect(active()).toEqual(['萨满/待机呼吸休闲.webm']))
+    expect(value.error).not.toHaveBeenCalled()
+  })
+
+  it('keeps the new idle available if its running video fails', async () => {
+    const { value, canvas, active } = await relayStage(async path => path === '萨满/侧身急躁跑.webm' ? new Response(null, { status: 404 }) : undefined)
+    value.pack.value = classPack('shaman')
+    await vi.waitFor(() => expect(active()).toEqual(['萨满/待机呼吸休闲.webm']), { timeout: 2_000 })
+    expect(hasRunner(canvas, 0.4)).toBe(true)
+    expect(value.reset).not.toHaveBeenCalled()
+    expect(value.error).not.toHaveBeenCalled()
+  })
+})
 
 describe('class WebM playback', () => {
   it('lifts a stationary mouse at 500 ms and keeps that loop during subsequent movement', async () => {
@@ -441,6 +612,25 @@ describe('class WebM playback', () => {
     await vi.waitFor(() => expect(video.currentTime).toBeGreaterThan(1 / 24))
   })
 
+  it('switches a mounted stage to the shipped shaman idle animation', async () => {
+    const value = fixture()
+    const canvas = await mountedStage(value)
+    const previous = playing()
+    expect(shamanIdleUrl).toBeTruthy()
+    const data = await (await nativeFetch(shamanIdleUrl!)).blob()
+    const baseUrl = root.replace('/warrior/', '/shaman/')
+    vi.mocked(globalThis.fetch).mockResolvedValueOnce(new Response(data))
+    value.pack.value = parse(dshPetPackSchema, { ...manifest, id: 'wow-class-shaman', name: '萨满', baseUrl })
+    await vi.waitFor(() => {
+      expect(canvas.getAttribute('aria-label')).toBe('萨满')
+      expect(playing()).not.toBe(previous)
+      expect(playing().clip.video.currentTime).toBeGreaterThan(0)
+    })
+    expect(globalThis.fetch).toHaveBeenCalledWith(`${baseUrl}/${encodeURIComponent('待机呼吸休闲.webm')}`, expect.anything())
+    expect([playing().clip.video.videoWidth, playing().clip.video.videoHeight]).toEqual([504, 288])
+    expect(value.error).not.toHaveBeenCalled()
+  })
+
   it('freezes and resumes the displayed frame without fetching another clip', async () => {
     const value = fixture()
     await mountedStage(value)
@@ -521,9 +711,11 @@ describe('class WebM playback', () => {
 
   it('releases the outgoing frames after the active class changes', async () => {
     const value = fixture()
+    value.paused.value = true
     await mountedStage(value)
     await page.getByRole('button', { name: '战士' }).click()
     await vi.waitFor(() => expect(opened).toHaveLength(2))
+    expect(requests.at(-1)).toMatch(/^点击回应-/)
     const outgoing = playing().clip
     value.pack.value = { ...value.pack.value, id: 'wow-class-priest', baseUrl: root.replace('warrior', 'priest') }
     await nextTick()
@@ -534,9 +726,11 @@ describe('class WebM playback', () => {
 
   it('accepts click animations and wakes a sleeping pet through its public model', async () => {
     const value = fixture()
+    value.paused.value = true
     await mountedStage(value)
     await page.getByRole('button', { name: '战士' }).click()
     await vi.waitFor(() => expect(opened).toHaveLength(2))
+    expect(requests.at(-1)).toMatch(/^点击回应-/)
     value.sleeping.value = true
     await nextTick()
     await page.getByRole('button', { name: '战士' }).click()

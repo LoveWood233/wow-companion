@@ -1,3 +1,5 @@
+> 2026-12-12 已停用。桌面程序只使用当前资料目录，不再探测或转换旧版数据。以下为历史设计。
+
 # wow-companion identity and saved data migration
 
 Date: 2026-11-10

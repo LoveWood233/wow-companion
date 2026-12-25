@@ -70,6 +70,27 @@ it('explains a verified minimized window without guessing about addon installati
   await expect.element(page.getByText('The game window is minimized. Restore it to resume reading.')).toBeVisible()
 })
 
+it.each([
+  ['window-occluded', '当前桥接无法读取被遮住的传输码。请更新并重启魔兽陪伴精灵，以便直接采集游戏窗口。'],
+  ['grid-invalid', '网格数据未通过校验，正在自动重试。若持续出现，请核对游戏版本和插件版本。'],
+] as const)('explains %s without misdiagnosing a missing addon', async (reason, text) => {
+  const value = bridge()
+  value.connection!.phase = reason === 'window-occluded' ? 'blocked' : 'locating'
+  value.connection!.reason = reason
+  mount(value, true, 'zh-Hans')
+  await expect.element(page.getByText(text, { exact: true })).toBeVisible()
+})
+
+it('shows automatic profile recovery while the heartbeats are fresh', async () => {
+  const value = bridge()
+  value.connection!.phase = 'connected'
+  value.connection!.consecutive = 3
+  value.needsProfile = true
+  mount(value)
+  await expect.element(page.getByRole('status')).toHaveTextContent('Waiting for the current character profile to arrive automatically.')
+  expect(document.body.textContent).not.toContain('Character heartbeat expired')
+})
+
 it.each(['demo', 'paused', 'disabled'] as const)('keeps retry inactive in %s mode', async (mode) => {
   const value = bridge()
   if (mode === 'demo')

@@ -2,6 +2,9 @@ import type { ProviderTranslator } from '@wow-companion/provider-inference'
 
 import type { StageProviderId } from './registry'
 
+import messages from '@wow-companion/i18n/locales'
+
+import { resolveSupportedLocale } from '@wow-companion/i18n'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { z } from 'zod'
 
@@ -147,9 +150,12 @@ describe('migrated provider definitions', () => {
     const definition = getRequiredProvider('sherpaw-transcription')
     const schema = await definition.createProviderConfig({ t: translate })
 
-    expect(z.parse(schema, {})).toEqual({ model: 'paraformer-zh-en', modelLanguageFilter: 'en' })
+    const locale = resolveSupportedLocale(globalThis.navigator?.language ?? 'en', Object.keys(messages))
+    const language = locale.split('-')[0].toLowerCase()
+    const modelLanguageFilter = ['zh', 'en'].includes(language) ? language : 'all'
+    expect(z.parse(schema, {})).toEqual({ model: 'paraformer-zh-en', modelLanguageFilter })
     for (const model of ['paraformer-zh-en', 'zipformer-multilingual', 'x-asr-zh-en-480ms-int8'])
-      expect(z.parse(schema, { model })).toEqual({ model, modelLanguageFilter: 'en' })
+      expect(z.parse(schema, { model })).toEqual({ model, modelLanguageFilter })
     expect(z.safeParse(schema, { model: 'zipformer-zh-en' }).success).toBe(false)
     expect(z.safeParse(schema, { model: 'unknown-model' }).success).toBe(false)
   })

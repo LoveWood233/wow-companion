@@ -143,11 +143,9 @@ function reviewState(): CompanionState {
   bridge.equipmentOffer = null
   const comparison = bridge.equipmentComparisons[0]
   comparison.observedAt = now / 1000
-  comparison.specMatch = null
-  comparison.assessment = { verdict: 'review', reason: 'unknown_spec' }
   comparison.slot = 12
-  Object.assign(comparison.current!, { itemID: 232349, name: 'Old ring', itemLevel: 10, equipLoc: 'INVTYPE_FINGER', complex: true, stats: [{ key: 'ITEM_MOD_CRIT_RATING_SHORT', value: 5 }, { key: 'ITEM_MOD_STAMINA_SHORT', value: 2 }, { key: 'ITEM_MOD_VERSATILITY', value: 2 }] })
-  Object.assign(comparison.candidate, { itemID: 143902, name: 'New ring', itemLevel: 19, equipLoc: 'INVTYPE_FINGER', complex: true, stats: [{ key: 'ITEM_MOD_HASTE_RATING_SHORT', value: 11 }, { key: 'ITEM_MOD_STAMINA_SHORT', value: 5 }, { key: 'ITEM_MOD_VERSATILITY', value: 6 }] })
+  Object.assign(comparison.current!, { itemID: 232349, name: 'Old ring', itemLevel: 10, equipLoc: 'INVTYPE_FINGER' })
+  Object.assign(comparison.candidate, { itemID: 143902, name: 'New ring', itemLevel: 19, equipLoc: 'INVTYPE_FINGER' })
   bridge.equipment = [{ v: 1, id: comparison.id, session: comparison.session, guid: comparison.guid, itemID: comparison.candidate.itemID, itemGUID: 'Item-1', link: 'item:143902', name: comparison.candidate.name, type: 'Armor', subtype: 'Miscellaneous', equipLoc: 'INVTYPE_FINGER', quality: 3, itemLevel: 19, requiredLevel: 11, stats: comparison.candidate.stats, tooltip: ['Unique-Equipped'], quantity: 1, observedAt: comparison.observedAt, source: 'bag_added', infoComplete: true, statsComplete: true, tooltipComplete: true, truncated: false }]
   return profile
 }
@@ -164,20 +162,28 @@ describe('equipmentPromptController', () => {
     expect(h.host.speak).not.toHaveBeenCalled()
   })
 
-  // ROOT CAUSE:
-  // A captured ring with unknown spec fit had no game offer. The desktop silently discarded its review result.
-  it('shows a review notice for an acquired higher-level ring without offering an unproven equipment change', () => {
+  it('keeps an unverified higher-level ring silent', () => {
+    const h = harness()
+    const profile = reviewState()
+    const comparison = profile.bridge!.equipmentComparisons[0]
+    comparison.specMatch = null
+    comparison.assessment = { verdict: 'review', reason: 'unknown_spec' }
+    h.controller.observe('retail', profile)
+    expect(h.view()).toBeNull()
+    expect(h.host.speak).not.toHaveBeenCalled()
+  })
+
+  it('shows a confirmed upgrade without suggesting a change when the game has no offer', () => {
     const h = harness()
     h.muted(true)
     h.controller.observe('retail', reviewState())
 
-    expect(h.view()?.phase).toBe('review')
     expect(h.view()?.text).toContain('New ring')
     expect(h.host.message).not.toHaveBeenCalled()
     expect(h.view()?.phase).toBe('review')
   })
 
-  it('speaks a review once and never changes it into an equipment choice', async () => {
+  it('speaks a confirmed acquisition once and never changes it into an equipment choice', async () => {
     const h = harness()
     const profile = reviewState()
     h.controller.observe('retail', profile)
@@ -356,7 +362,7 @@ describe('equipmentPromptController', () => {
     expect(h.view()?.phase).toBe('notice')
   })
 
-  it('asks about a supported secondary trade-off without relabeling it as a clear upgrade', () => {
+  it('leaves a secondary trade-off to the game without announcing a confirmed upgrade', () => {
     const h = harness()
     h.muted(true)
     const profile = state()
@@ -365,8 +371,47 @@ describe('equipmentPromptController', () => {
     comparison.current!.stats.push({ key: 'ITEM_MOD_MASTERY_RATING_SHORT', value: 37 })
     comparison.candidate.stats.push({ key: 'ITEM_MOD_MASTERY_RATING_SHORT', value: 30 })
     h.controller.observe('retail', profile)
-    expect(h.view()?.phase).toBe('notice')
-    expect(h.host.message).toHaveBeenCalledWith(profile.bridge!.equipmentOffer, comparison, false)
+    expect(h.view()).toBeNull()
+    expect(h.host.message).not.toHaveBeenCalled()
+    expect(h.host.speak).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])('suppresses disabled upgrades without replay after enabling, offer=%s', (offered) => {
+    const h = harness()
+    const profile = offered ? state() : reviewState()
+    profile.settings.lootUpgrades = false
+    h.controller.observe('retail', profile)
+    expect(h.controller.hasPending).toBe(false)
+    profile.settings.lootUpgrades = true
+    h.controller.observe('retail', profile)
+    expect(h.view()).toBeNull()
+    expect(h.host.speak).not.toHaveBeenCalled()
+    h.controller.observe('retail', state('retail', { id: 2, q: 2 }))
+    expect(h.host.speak).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels active equipment speech when the player disables upgrade notifications', async () => {
+    const h = harness()
+    const profile = state()
+    h.controller.observe('retail', profile)
+    profile.settings.lootUpgrades = false
+    h.controller.observe('retail', profile)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(h.view()).toBeNull()
+    expect(h.calls[0].stop).toHaveBeenCalledTimes(1)
+    h.calls[0].silence.resolve()
+  })
+
+  it('does not announce a late offer for the same acquisition twice', async () => {
+    const h = harness()
+    const profile = reviewState()
+    h.controller.observe('retail', profile)
+    h.calls[0].done.resolve()
+    await vi.advanceTimersByTimeAsync(3100)
+    profile.bridge!.equipmentOffer = state('retail', { slot: 12, item: 143902, il: 19, n: 'New ring', old: 232349, ol: 10 }).bridge!.equipmentOffer
+    h.controller.observe('retail', profile)
+    expect(h.view()).toBeNull()
+    expect(h.host.speak).toHaveBeenCalledTimes(1)
   })
   beforeEach(() => {
     vi.useFakeTimers()

@@ -834,7 +834,14 @@ def _validate_archive_lockouts(data: object) -> None:
 
 def _validate_archive_schedule(record: dict) -> None:
     data = record["data"]
-    _archive_fields(data, {"day", "items"})
+    _archive_fields(data, {"day", "items"}, {"nextWeeklyResetAt", "serverUtcOffsetMinutes"})
+    if "nextWeeklyResetAt" in data:
+        _integer(data["nextWeeklyResetAt"], "nextWeeklyResetAt", record["observedAt"] + 1,
+                 min(record["observedAt"] + 8 * 86400, 4102444800))
+    if "serverUtcOffsetMinutes" in data:
+        offset = _integer(data["serverUtcOffsetMinutes"], "serverUtcOffsetMinutes", -720, 840)
+        if offset % 15:
+            raise FrameError("服务器时区偏移不合法")
     items = _archive_list(data["items"], 32)
     base = {"v": 1, "kind": "calendar", "s": record["session"], "g": record["guid"],
             "day": data["day"], "n": len(items)}
@@ -1098,8 +1105,10 @@ def validate_pulse(value: object) -> dict:
 
 def validate_loot(value: object) -> dict:
     fields = {"v", "kind", "s", "g", "id", "item", "name", "n"}
-    if not isinstance(value, dict) or value.get("kind") != "loot" or set(value) != fields:
+    if not isinstance(value, dict) or value.get("kind") != "loot" or set(value) - {"category"} != fields:
         raise FrameError("Item acquisition fields are invalid")
+    if "category" in value and value["category"] not in ("material", "quest", "equipment", "other"):
+        raise FrameError("Item acquisition category is invalid")
     _integer(value["v"], "v", 1, 1)
     _text(value["s"], "s", 40, identity=True)
     _text(value["g"], "g", 48, identity=True)
@@ -1147,7 +1156,25 @@ def validate_weapon_skill(value: object) -> dict:
         raise WeaponSkillError(str(exc)) from exc
 
 
+def validate_dock(value: dict) -> dict:
+    """An in-game drag announces a new client-relative position from the old grid."""
+    if set(value) != {"v", "kind", "s", "g", "id", "ox", "oy", "x", "y", "cell"} or value["kind"] != "dock":
+        raise FrameError("传输码位置通知字段不完整")
+    _integer(value["v"], "v", 1, 1)
+    _text(value["s"], "s", 40, identity=True)
+    _text(value["g"], "g", 48, identity=True)
+    _integer(value["id"], "id", 1, 2147483647)
+    for key in ("ox", "oy", "x", "y"):
+        _integer(value[key], key, 0, 16000)
+    _integer(value["cell"], "cell", 1, 6)
+    if (value["ox"], value["oy"]) == (value["x"], value["y"]):
+        raise FrameError("传输码位置未改变")
+    return dict(value)
+
+
 def validate_message(value: object, protocol: str = "WCP1") -> dict:
+    if isinstance(value, dict) and value.get("kind") == "dock":
+        return validate_dock(value)
     if isinstance(value, dict) and value.get("kind") == "pulse":
         return validate_pulse(value)
     if isinstance(value, dict) and value.get("kind") == "loot":

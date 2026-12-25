@@ -1,5 +1,5 @@
 @echo off
-setlocal
+setlocal DisableDelayedExpansion
 set "LAUNCHER_EXIT_CODE=1"
 set "LAUNCHER_LOG="
 if not exist "%~dp0Start-WoWCompanion.ps1" (
@@ -11,7 +11,10 @@ if not exist "%~dp0logs" mkdir "%~dp0logs"
 set "LAUNCHER_LOG=%~dp0logs\launcher-%RANDOM%-%RANDOM%.log"
 if exist "%LAUNCHER_LOG%" goto select_log
 type nul >"%LAUNCHER_LOG%" || goto launch_failed
->"%~dp0logs\latest-launcher-log.txt" echo %LAUNCHER_LOG%
+set "LAUNCHER_INDEX=%~dp0logs\latest-launcher-log.txt"
+setlocal EnableDelayedExpansion
+>"!LAUNCHER_INDEX!" echo !LAUNCHER_LOG!
+endlocal
 powershell.exe -NoLogo -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%~dp0Start-WoWCompanion.ps1" %* >>"%LAUNCHER_LOG%" 2>&1
 set "LAUNCHER_EXIT_CODE=%errorlevel%"
 if "%LAUNCHER_EXIT_CODE%"=="0" exit /b 0

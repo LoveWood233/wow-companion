@@ -13,6 +13,7 @@ import { errorMessageFrom } from '@moeru/std'
 import { app } from 'electron'
 import { maxLength, minLength, nullable, object, parse, pipe, string } from 'valibot'
 
+import { wowAdventureChange, wowAdventureClaim, wowAdventureRead } from '../../../shared/eventa/wow-adventure'
 import { wowAgreementChange, wowAgreementRead } from '../../../shared/eventa/wow-agreements'
 import { wowCompanionDemo, wowCompanionGet, wowCompanionReconnect, wowCompanionSetAccountName, wowCompanionSetCapture, wowCompanionSetSettings } from '../../../shared/eventa/wow-companion'
 import { wowItemStorageClear, wowItemStorageQuery } from '../../../shared/eventa/wow-companion-item-storage'
@@ -303,6 +304,9 @@ export function setupWowCompanion(context: ReturnType<typeof createContext>['con
       await memories.load()
       return memories.readCapacity(scope)
     }),
+    defineInvokeHandler(context, wowAdventureRead, input => memories.readAdventure(input)),
+    defineInvokeHandler(context, wowAdventureChange, input => memories.changeAdventure(input)),
+    defineInvokeHandler(context, wowAdventureClaim, input => memories.claimAdventure(input)),
     defineInvokeHandler(context, wowAgreementRead, input => memories.readAgreements(input)),
     defineInvokeHandler(context, wowAgreementChange, input => memories.changeAgreement(input)),
     defineInvokeHandler(context, wowMemoryJournalCharacters, () => memories.journalCharacters()),

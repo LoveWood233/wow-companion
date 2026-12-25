@@ -33,23 +33,8 @@ function New-Item {
 }
 function Test-Path {
     [CmdletBinding()] param([string]$LiteralPath, [string]$PathType = 'Any')
-    $default = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.wow-companion'
-    $old = Join-Path ([Environment]::GetFolderPath('ApplicationData')) '@proj-airi\stage-tamagotchi'
-    $oldHome = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.airi-wow-companion'
-    foreach ($entry in @(
-        @{ Path = (Join-Path $default 'Local Storage'); Value = $global:stableData },
-        @{ Path = (Join-Path $default 'app-config.json'); Value = $global:stableData },
-        @{ Path = (Join-Path $old 'Local Storage'); Value = $global:oldData },
-        @{ Path = (Join-Path $old 'app-config.json'); Value = $global:oldData },
-        @{ Path = (Join-Path $oldHome 'Local Storage'); Value = $global:oldData },
-        @{ Path = (Join-Path $oldHome 'app-config.json'); Value = $global:oldData }
-    )) {
-        if ($LiteralPath -eq $entry.Path) {
-            $global:profileLookups++
-            return $entry.Value
-        }
-    }
-    if (-not [IO.Path]::GetFullPath($LiteralPath).StartsWith($fixture + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+    $probe = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($LiteralPath)
+    if (-not $probe.StartsWith($fixture + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
         throw 'The test attempted IO outside its fixture'
     }
     Microsoft.PowerShell.Management\Test-Path -LiteralPath $LiteralPath -PathType $PathType
@@ -98,9 +83,6 @@ function Reset-Mocks {
     $global:bridgeGame = $null
     $global:pnpmExit = 0
     $global:launchFailure = $false
-    $global:stableData = $false
-    $global:oldData = $false
-    $global:profileLookups = 0
     $global:processExited = $false
     $global:processExitCode = 0
     $global:fatalLoad = $false
@@ -141,7 +123,6 @@ try {
     $count++
 
     Reset-Mocks
-    $global:oldData = $true
     & $script -CompanionPath $companion -UserDataPath " $explicit " | Out-Null
     $launch = $global:launches[0]
     Assert-True ($launch.Profile -eq $explicit) 'An explicit profile must override the environment and trim outer spaces'
@@ -159,7 +140,7 @@ try {
     Reset-Mocks
     & $script -BridgeOnly -Game forever -UserDataPath $explicit | Out-Null
     Assert-True ($global:bridgeGame -eq 'forever' -and $global:bridgeProfile -eq $environment) 'Bridge-only mode must preserve the parent environment'
-    Assert-True ($global:profileLookups -eq 0 -and $global:directoryRequests.Count -eq 0 -and $global:launches.Count -eq 0) 'Bridge-only mode cannot inspect or create an app profile'
+    Assert-True ($global:directoryRequests.Count -eq 0 -and $global:launches.Count -eq 0) 'Bridge-only mode cannot inspect or create an app profile'
     Assert-Restored
     $count++
 
@@ -202,23 +183,29 @@ try {
 
     Reset-Mocks
     $env:APP_USER_DATA_PATH = $null
-    $global:oldData = $true
-    try { & $script -CompanionPath $companion | Out-Null; throw 'Expected migration protection' }
-    catch { Assert-True ($_.Exception.Message -like 'Existing * data was found at *-UserDataPath*') 'Old data must trigger the migration explanation' }
-    Assert-True ($global:launches.Count -eq 0 -and $global:directoryRequests.Count -eq 0) 'Migration protection must precede writes and launch'
-    Assert-True ([string]::IsNullOrEmpty($env:APP_USER_DATA_PATH)) 'Migration protection must preserve the parent environment'
+    $otherProfile = Join-Path $fixture 'other profile'
+    [IO.Directory]::CreateDirectory($otherProfile) | Out-Null
+    $otherConfig = Join-Path $otherProfile 'app-config.json'
+    [IO.File]::WriteAllText($otherConfig, 'untouched')
+    & $script -CompanionPath $companion | Out-Null
+    Assert-True ($global:launches.Count -eq 1 -and $global:launches[0].Profile -eq $default) 'Other profiles must not block the default profile'
+    Assert-True ($global:directoryRequests[0] -eq $default -and [IO.File]::ReadAllText($otherConfig) -eq 'untouched') 'Other profiles must remain untouched'
+    Assert-True ([string]::IsNullOrEmpty($env:APP_USER_DATA_PATH)) 'The default profile must not leak into the parent'
     $count++
 
     Reset-Mocks
-    $global:oldData = $true
-    $global:stableData = $true
-    & $script -CompanionPath $companion | Out-Null
-    Assert-True ($global:launches.Count -eq 1 -and $global:launches[0].Profile -eq $default) 'An existing stable profile must start without migration'
+    Push-Location -LiteralPath $fixture
+    try {
+        & $script -CompanionPath 'wow-companion source' -UserDataPath 'explicit profile' | Out-Null
+        Assert-True ($global:launches[0].Profile -eq $explicit -and $global:launches[0].Directory -eq $companion) 'Relative paths must resolve from the caller directory'
+        Assert-True ((Get-Location).Path -eq $fixture) 'The launcher must return to its caller directory'
+    }
+    finally { Pop-Location }
     $count++
 
     Reset-Mocks
     $env:APP_USER_DATA_PATH = $environment
-    $packagedDirectory = Join-Path $appPath 'dist-portable-2.29.3\win-unpacked'
+    $packagedDirectory = Join-Path $appPath 'dist-portable-2.30.7\win-unpacked'
     [IO.Directory]::CreateDirectory($packagedDirectory) | Out-Null
     $packaged = Join-Path $packagedDirectory 'wow-companion.exe'
     [IO.File]::WriteAllText($packaged, '')
@@ -241,4 +228,7 @@ finally {
     $env:APP_USER_DATA_PATH = $initialProfile
     $env:ELECTRON_RUN_AS_NODE = $initialRunAsNode
     if ((Get-Location).Path -ne $initialDirectory) { Set-Location -LiteralPath $initialDirectory }
+    if ((Resolve-Path -LiteralPath $fixture).Path -eq $fixture) {
+        Remove-Item -LiteralPath $fixture -Recurse -Force
+    }
 }

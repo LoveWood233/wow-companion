@@ -1,6 +1,7 @@
 import type { TtsRequest } from '@wow-companion/pipelines-audio'
 import type { GenerationProvider } from '@wow-companion/provider-inference'
 
+import type { BlueBrief, BluePlayer } from '../../shared/wow-blue-posts'
 import type { GameVersion } from '../../shared/wow-companion'
 import type { CompanionMemoryEntry, CompanionMemoryState } from '../../shared/wow-companion-memory'
 
@@ -29,7 +30,7 @@ import { useWowChatterSettingsStore } from './wow-chatter-settings'
 import { useWowCompanionStore } from './wow-companion'
 import { useWowEventPreferencesStore } from './wow-companion-event-preferences'
 
-const ipc = vi.hoisted(() => ({ state: vi.fn(), memory: vi.fn(), capacity: vi.fn(), claim: vi.fn(), setLimit: vi.fn(), activate: vi.fn(), remember: vi.fn(), recall: vi.fn(), checkRecall: vi.fn(), markRecall: vi.fn(), milestone: vi.fn(), unexpected: vi.fn() }))
+const ipc = vi.hoisted(() => ({ bluePlayer: vi.fn<(player: BluePlayer | null) => Promise<BlueBrief | null>>(), state: vi.fn(), memory: vi.fn(), capacity: vi.fn(), claim: vi.fn(), setLimit: vi.fn(), activate: vi.fn(), remember: vi.fn(), recall: vi.fn(), checkRecall: vi.fn(), markRecall: vi.fn(), milestone: vi.fn(), unexpected: vi.fn() }))
 vi.mock('@wow-companion/electron-vueuse', async (original) => {
   const { createContext } = await import('@moeru/eventa')
   const context = createContext()
@@ -38,6 +39,7 @@ vi.mock('@wow-companion/electron-vueuse', async (original) => {
     getElectronEventaContext: () => context,
     useElectronEventaInvoke: (event: { receiveEvent?: { id?: string } }) => {
       switch (event.receiveEvent?.id) {
+        case 'eventa:invoke:wow-blue-posts:player-receive': return ipc.bluePlayer
         case 'eventa:invoke:wow-companion:get-receive': return ipc.state
         case 'eventa:invoke:wow-memory:get-receive': return ipc.memory
         case 'eventa:invoke:wow-memory:get-capacity-receive': return ipc.capacity
@@ -69,6 +71,7 @@ async function settle() {
 
 beforeEach(async () => {
   vi.resetAllMocks()
+  ipc.bluePlayer.mockResolvedValue(null)
   localStorage.clear()
   await localforage.clear()
 })
@@ -240,6 +243,64 @@ async function companionFixture(options: { chat?: boolean, speech?: boolean, com
   return { companion: companion!, state, snapshot, sessions, sessionId, stream, synthesize, output, preferences, observedUserInput, refreshAt, observeUntil, goal, sendMessage: (text: string, messageId = 'owner-input-memory-limit') => useChatStore(pinia).send({ sessionId, text, messageId }), cancelMessage: () => useChatStore(pinia).cancelTurn({ sessionId, turnId: 'owner-input-memory-limit' }), setMemories: (value: CompanionMemoryEntry[]) => entries = value, removeMemories: () => entries = [], deferModel: () => deferred = true, resolveModel: (text: string) => pendingModels.at(-1)?.resolve(text), setReply: (text: string) => reply = text, progress: () => JSON.parse(localStorage.getItem(combatKey) ?? '[]') as { consumed: number }[] }
 }
 
+describe('startup class updates', () => {
+  const change = 'Shield Slam damage increased by 5%.'
+  beforeEach(() => {
+    ipc.bluePlayer.mockImplementation(async player => player && ({
+      startedAt,
+      fingerprint: 'shield-slam-change',
+      personal: {
+        ...player,
+        source: 'china',
+        url: 'https://wow.blizzard.cn/news/1/',
+        publishedAt: startedAt - 86_400_000,
+        changes: [change],
+      },
+    }))
+  })
+
+  it('waits through combat and shows one local caption without a chat or voice provider', async () => {
+    const result = await companionFixture({ game: 'forever', combat: true, chat: false, speech: false, emptyMemory: true })
+    await expect.poll(() => ipc.bluePlayer.mock.calls).toEqual([[{ game: 'forever', name: 'Warrior', token: 'WARRIOR' }]])
+    const calls = ipc.state.mock.calls.length
+    await expect.poll(() => ipc.state.mock.calls.length).toBeGreaterThan(calls)
+    expect(result.companion.chatterCaption).toBeFalsy()
+    result.snapshot.combat = false
+    await result.refreshAt(startedAt + 2000)
+    await expect.poll(() => result.companion.chatterCaption).toContain(change)
+    expect(result.companion.chatterCaption).toContain('Warrior')
+    expect(result.companion.chatterCaption).not.toContain('wow-companion.blue-posts')
+    await result.refreshAt(startedAt + 12_000)
+    await expect.poll(() => result.companion.chatterCaption).toBeFalsy()
+    expect(JSON.parse(localStorage.getItem('wow-companion/blue-receipts-v1') ?? '[]')).toEqual([
+      JSON.stringify(['forever', result.snapshot.account, result.snapshot.guid, 'shield-slam-change']),
+    ])
+    expect(ipc.bluePlayer).toHaveBeenCalledTimes(1)
+    expect(result.synthesize).not.toHaveBeenCalled()
+    expect(result.stream).not.toHaveBeenCalled()
+    expect(result.progress()).toEqual([])
+  })
+
+  it('uses configured speech for the official change without requesting generated chat', async () => {
+    const result = await companionFixture({ chat: false, emptyMemory: true })
+    await expect.poll(() => result.synthesize.mock.calls.map(([request]) => request.text).join(' ')).toContain('Shield Slam')
+    expect(result.stream).not.toHaveBeenCalled()
+    expect(ipc.bluePlayer).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not repeat an update already announced to this character on an earlier launch', async () => {
+    const player = loadoutStateFixture().bridge!.snapshot!
+    const receipt = JSON.stringify(['retail', player.account, player.guid, 'shield-slam-change'])
+    localStorage.setItem('wow-companion/blue-receipts-v1', JSON.stringify([receipt]))
+    const result = await companionFixture({ speech: false, emptyMemory: true })
+    await expect.poll(() => ipc.bluePlayer.mock.calls.length).toBe(1)
+    const calls = ipc.state.mock.calls.length
+    await expect.poll(() => ipc.state.mock.calls.length).toBeGreaterThan(calls + 2)
+    expect(result.companion.chatterCaption).toBeFalsy()
+    expect(result.stream).not.toHaveBeenCalled()
+  })
+})
+
 describe('affinity ceremony delivery', () => {
   function promote(result: Awaited<ReturnType<typeof companionFixture>>) {
     result.state.affinityMilestone = { character: result.goal.character!, loginId: result.snapshot.loginId!, level: 2, occurredAt: Date.now() }
@@ -405,12 +466,14 @@ describe('fixed game notices with the shared voice owner', () => {
     await result.sendMessage('安静一会儿', 'quiet-command')
     expect(settings.quiet(character, result.snapshot.loginId)).toBe(true)
     await result.sendMessage('我现在几级？', 'manual-while-quiet')
+    expect(JSON.stringify(result.stream.mock.lastCall?.[2])).toContain('Stay understated')
     expect(result.observedUserInput.mock.calls).toHaveLength(2)
     expect(result.stream).toHaveBeenCalledTimes(2)
     await result.observeUntil(startedAt + 500_000)
     expect(result.stream).toHaveBeenCalledTimes(2)
     expect(result.progress()).toEqual([])
     await result.sendMessage('可以聊天了', 'resume-command')
+    result.setReply('The road is open for a quiet stroll.')
     expect(settings.quiet(character, result.snapshot.loginId)).toBe(false)
     await result.refreshAt(startedAt + 500_100)
     expect(result.stream).toHaveBeenCalledTimes(3)
@@ -428,6 +491,26 @@ describe('fixed game notices with the shared voice owner', () => {
     await expect.poll(() => result.synthesize.mock.calls.map(([request]) => request.text).join(' ')).toContain(String(result.snapshot.level))
     expect(result.synthesize.mock.calls.map(([request]) => request.text).join(' ')).toContain(result.snapshot.name)
     expect(result.stream).not.toHaveBeenCalled()
+  })
+
+  it('varies offline celebrations after delivery, keeping the exact name and level', async () => {
+    const result = await companionFixture({ chat: false, speech: false })
+    result.state.settings.levelUp = true
+    for (const id of [1, 2, 3]) {
+      const time = startedAt + id * 600_000
+      result.snapshot.level++
+      result.state.bridge!.events = [{ id, type: 'level_up', timestamp: new Date(time).toISOString(), title: 'Level up', detail: '', snapshot: structuredClone(result.snapshot), demo: false }]
+      result.state.bridge!.eventCursor = id
+      await result.refreshAt(time)
+      const key = id === 2 ? 'another-level_up' : 'level_up'
+      const text = i18n.global.t(`wow-companion.fixed-notices.${key}`, { player: result.snapshot.name, level: result.snapshot.level })
+      expect(text).toContain(result.snapshot.name)
+      expect(text).toContain(String(result.snapshot.level))
+      expect(result.companion.chatterCaption).toBe(text)
+      await result.refreshAt(time + 9000)
+    }
+    expect(result.stream).not.toHaveBeenCalled()
+    expect(result.synthesize).not.toHaveBeenCalled()
   })
 
   it('speaks the area level warning before the location story without a model request', async () => {
@@ -470,12 +553,33 @@ describe('fixed game notices with the shared voice owner', () => {
     expect(result.stream).not.toHaveBeenCalled()
   })
 
-  it.each(['Tough Jerky', null])('announces received items with the observed quantity and name %s', async (itemName) => {
+  it.each(['Copper Ore', null])('announces selected materials with the observed quantity and name %s', async (itemName) => {
     const result = await companionFixture({ chat: false, speech: false })
-    result.state.bridge!.events = [{ id: 1, type: 'loot', itemId: 117, itemName, quantity: 2, timestamp: new Date(startedAt + 1000).toISOString(), title: 'Loot', detail: '', snapshot: structuredClone(result.snapshot), demo: false }]
+    result.state.settings.lootMaterials = true
+    result.state.bridge!.events = [{ id: 1, type: 'loot', lootCategory: 'material', itemId: 2770, itemName, quantity: 2, timestamp: new Date(startedAt + 1000).toISOString(), title: 'Loot', detail: '', snapshot: structuredClone(result.snapshot), demo: false }]
     result.state.bridge!.eventCursor = 1
     await result.refreshAt(startedAt + 1000)
     expect(result.companion.chatterCaption).toBe(i18n.global.t(itemName ? 'wow-companion.fixed-notices.loot' : 'wow-companion.fixed-notices.loot-unknown', { item: itemName }, 2))
+    expect(result.stream).not.toHaveBeenCalled()
+  })
+
+  it('speaks only a selected quest pickup and keeps the other items in the event log', async () => {
+    const result = await companionFixture({ chat: false, speech: true })
+    result.state.settings.lootQuestItems = true
+    const bridge = result.state.bridge!
+    const pickup = { type: 'loot' as const, quantity: 1, timestamp: new Date(startedAt + 1000).toISOString(), title: 'Loot', detail: '', snapshot: structuredClone(result.snapshot), demo: false }
+    bridge.events = [
+      { ...pickup, id: 1, itemId: 10, itemName: 'Sealed Letter', lootCategory: 'quest' },
+      { ...pickup, id: 2, itemId: 11, itemName: 'Copper Ore', lootCategory: 'material' },
+      { ...pickup, id: 3, itemId: 12, itemName: 'Old Boots', lootCategory: 'equipment' },
+      { ...pickup, id: 4, itemId: 13, itemName: 'Food', lootCategory: 'other' },
+    ]
+    bridge.eventCursor = 4
+    await result.refreshAt(startedAt + 1000)
+    const spoken = () => result.synthesize.mock.calls.map(([request]) => request.text).join(' ')
+    await expect.poll(spoken).toContain('Sealed Letter')
+    expect(spoken()).not.toMatch(/Copper Ore|Old Boots|Food/)
+    expect(result.companion.profiles[result.state.game].state.bridge?.events).toHaveLength(4)
     expect(result.stream).not.toHaveBeenCalled()
   })
 
@@ -556,6 +660,69 @@ describe('fixed game notices with the shared voice owner', () => {
 
 describe('ordinary companion chatter with real store ownership', () => {
   const journal = { id: 'entry-private-id', token: 'private-receipt-token', stage: 4, fact: { kind: 'outdoor-death', zone: 'Elwynn Forest' } }
+
+  it('carries a local mood into the next scheduled turn without quoting owner chat or changing the persona', async () => {
+    const result = await companionFixture({ speech: false })
+    result.setReply('We made it!')
+    await result.sendMessage('我终于通关了！', 'owner-victory')
+    expect(JSON.stringify(result.stream.mock.lastCall?.[2])).toContain('Celebrate one concrete success')
+    result.setReply('A long day. Take a breath.')
+    await result.sendMessage('我有点累了，private-detail-17', 'owner-tired')
+    const response = JSON.stringify(result.stream.mock.lastCall?.[2])
+    expect(response).toContain('Offer quiet support')
+    expect(response).toContain('Follow the recent conversation')
+    result.setReply('There is time to enjoy the road.')
+    await result.observeUntil(startedAt + 300_000)
+    await expect.poll(() => result.progress()[0]?.consumed).toBe(5)
+    const prompt = JSON.stringify(result.stream.mock.lastCall?.[2])
+    expect(prompt).toContain('calm Warcraft companion')
+    expect(prompt).toContain('Offer quiet support')
+    expect(prompt).not.toContain('private-detail-17')
+    expect(prompt).not.toContain('A long day')
+  })
+
+  it.each(['Warrior, how is your exploration going!', 'Ready for more?'])('discards %s after an unanswered question before captions, speech and journal acknowledgement', async (reply) => {
+    const result = await companionFixture()
+    await result.observeUntil(startedAt + 300_000)
+    await expect.poll(() => result.synthesize.mock.calls.length).toBe(1)
+    result.snapshot.combatEnds = 10
+    result.removeMemories()
+    ipc.recall.mockResolvedValue(journal)
+    result.setReply(reply)
+    await result.observeUntil(startedAt + 610_000)
+    await expect.poll(() => result.stream.mock.calls.length).toBe(2)
+    await expect.poll(() => result.companion.profiles.retail.responseState).toBe('idle')
+    expect(JSON.stringify(result.stream.mock.lastCall?.[2])).toContain('Do not ask another question')
+    expect(result.progress()[0]?.consumed).toBe(5)
+    expect(ipc.markRecall).not.toHaveBeenCalled()
+    expect(result.synthesize).toHaveBeenCalledTimes(1)
+    expect(result.sessions.messages.filter(message => message.role === 'assistant' && message.proactive)).toHaveLength(1)
+  })
+
+  it('pauses after two unanswered turns, then waits for a new opportunity after the player speaks', async () => {
+    const result = await companionFixture({ speech: false })
+    await result.observeUntil(startedAt + 300_000)
+    await expect.poll(() => result.progress()[0]?.consumed).toBe(5)
+    result.snapshot.combatEnds = 10
+    result.setMemories([{ ...result.goal, id: 'another', text: 'Try a new recipe.' }])
+    result.setReply('A little cooking sounds lovely.')
+    await result.observeUntil(startedAt + 600_000)
+    await expect.poll(() => result.progress()[0]?.consumed).toBe(10)
+    result.snapshot.combatEnds = 15
+    result.setMemories([{ ...result.goal, id: 'third', text: 'Visit the city.' }])
+    await result.observeUntil(startedAt + 900_000)
+    expect(result.stream).toHaveBeenCalledTimes(2)
+    expect(result.progress()[0]?.consumed).toBe(10)
+    result.setReply('I saved a seat for you.')
+    await result.sendMessage('哈哈，逗我一下', 'owner-back')
+    expect(JSON.stringify(result.stream.mock.lastCall?.[2])).toContain('small playful aside')
+    expect(result.stream).toHaveBeenCalledTimes(3)
+    result.setReply('Time for a stroll through town.')
+    await result.observeUntil(startedAt + 1_200_000)
+    await expect.poll(() => result.progress()[0]?.consumed).toBe(15)
+    expect(result.stream).toHaveBeenCalledTimes(4)
+    expect(JSON.stringify(result.stream.mock.lastCall?.[2])).not.toContain('Do not ask another question')
+  })
 
   it('sends one scoped journal fact and records it only once the player can see the reply', async () => {
     const result = await companionFixture({ game: 'forever', speech: false })
@@ -745,6 +912,7 @@ describe('ordinary companion chatter with real store ownership', () => {
 
     const experience: CompanionMemoryEntry = { ...result.goal, id: 'manual-experience', kind: 'experience', text: 'I finished drawing my companion.' }
     result.setMemories([location, experience])
+    result.setReply('That drawing sounds like a lovely keepsake.')
     await result.observeUntil(startedAt + 920_000)
     await expect.poll(() => result.progress()[0]?.consumed).toBe(10)
     expect(result.stream).toHaveBeenCalledTimes(2)

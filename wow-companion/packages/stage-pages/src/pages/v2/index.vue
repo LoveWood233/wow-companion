@@ -8,8 +8,7 @@ import { useI18n } from 'vue-i18n'
 const characterStore = useCharacterStore()
 const authStore = useAuthStore()
 
-const coverImage = new URL('../../../../stage-ui/src/components/menu/relu.avif', import.meta.url).href
-const characterAvatarImage = new URL('../../../../stage-ui/src/assets/live2d/models/hiyori/preview.png', import.meta.url).href
+const coverImage = new URL('../../../../stage-ui/src/components/menu/companion-cover.png', import.meta.url).href
 
 function formatCount(value: number | string) {
   const num = typeof value === 'string' ? Number.parseInt(value) : value
@@ -46,8 +45,8 @@ const characters = computed(() => Array.from(characterStore.characters.values())
     id: char.id,
     name: i18n.name,
     tagline: i18n.tagline || i18n.description,
-    avatarUrl: char.avatarUrl || 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=200&q=80',
-    characterAvatarUrl: char.characterAvatarUrl || characterAvatarImage,
+    avatarUrl: char.avatarUrl || coverImage,
+    characterAvatarUrl: char.characterAvatarUrl,
     coverUrl: char.coverUrl || coverImage,
     coverBackgroundUrl: char.coverBackgroundUrl,
     usedBy: char.interactionsCount,
@@ -146,6 +145,7 @@ const { t: translateCompanion } = useI18n({ useScope: 'global' })
                 <div :class="['flex items-center justify-between gap-3']">
                   <div :class="['flex items-center gap-2']">
                     <img
+                      v-if="character.characterAvatarUrl"
                       :src="character.characterAvatarUrl"
                       :alt="character.name"
                       :class="['h-7 w-7 rounded-full object-cover']"

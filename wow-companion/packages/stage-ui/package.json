@@ -11,7 +11,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/LoveWood233/wow-airi-companion.git",
+    "url": "https://github.com/LoveWood233/wow-companion.git",
     "directory": "wow-companion/packages/stage-ui"
   },
   "exports": {
@@ -28,7 +28,6 @@
     "./constants": "./src/constants/index.ts",
     "./directives/*": "./src/directives/*.ts",
     "./database/storage": "./src/database/storage.ts",
-    "./database/identity-migration": "./src/database/identity-migration.ts",
     "./database/repos/chat-assets.repo": "./src/database/repos/chat-assets.repo.ts",
     "./features/devtools/motion/live2d": "./src/features/devtools/motion/live2d/index.ts",
     "./features/motions/live2d": "./src/features/motions/live2d/index.ts",

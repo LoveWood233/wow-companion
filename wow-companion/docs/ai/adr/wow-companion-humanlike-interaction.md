@@ -3,7 +3,7 @@
 - 状态：**提案，供用户评审，尚未开发**。
 - 日期：2026-11-08。
 - 项目：魔兽陪伴精灵。
-- 唯一开发目录：`I:\GameTools\wow-airi-companion`。
+- 唯一开发目录：`I:\GameTools\wow-companion`。
 - 设计依据：当前工作树，包含本机2.28.0武器熟练度增量。不能仅以远端旧提交判断现有能力。
 - 阅读顺序：先看第2、3、13、15节。开发者再看数据、接入点和验收部分。
 
@@ -473,17 +473,17 @@ API缺失、记录过期、角色切换或桥接错误时，暂停自动核对�
 
 | 文件或模块 | 拟修改内容 |
 | --- | --- |
-| `airi/apps/stage-tamagotchi/src/shared/wow-companion-memory.ts` | 目标扩展、话题回执、archive v2和校验 |
-| `airi/apps/stage-tamagotchi/src/shared/eventa/wow-companion-memory.ts` | 沿用集中IPC契约，扩展必要读写请求 |
-| `airi/apps/stage-tamagotchi/src/main/services/airi/wow-companion-memory.ts` | 单一写入所有者、完成幂等、回执、迁移和清理 |
-| `airi/apps/stage-tamagotchi/src/renderer/stores/wow-companion-memory-conversation.ts` | 扩展现有目标工具、原话证据和模糊指代处理 |
-| `airi/apps/stage-tamagotchi/src/renderer/stores/wow-companion-chatter-context.ts` | 复用相关性与投影，增加目标进展和回执过滤 |
-| `airi/apps/stage-tamagotchi/src/renderer/stores/wow-companion-chatter-policy.ts` | 复用现有门槛，增加同话题反馈退避 |
-| `airi/apps/stage-tamagotchi/src/renderer/stores/wow-companion.ts` | 串接现有生产者、统一仲裁与`speakCompanion()` |
+| `wow-companion/apps/stage-tamagotchi/src/shared/wow-companion-memory.ts` | 目标扩展、话题回执、archive v2和校验 |
+| `wow-companion/apps/stage-tamagotchi/src/shared/eventa/wow-companion-memory.ts` | 沿用集中IPC契约，扩展必要读写请求 |
+| `wow-companion/apps/stage-tamagotchi/src/main/services/wow-companion/wow-companion-memory.ts` | 单一写入所有者、完成幂等、回执、迁移和清理 |
+| `wow-companion/apps/stage-tamagotchi/src/renderer/stores/wow-companion-memory-conversation.ts` | 扩展现有目标工具、原话证据和模糊指代处理 |
+| `wow-companion/apps/stage-tamagotchi/src/renderer/stores/wow-companion-chatter-context.ts` | 复用相关性与投影，增加目标进展和回执过滤 |
+| `wow-companion/apps/stage-tamagotchi/src/renderer/stores/wow-companion-chatter-policy.ts` | 复用现有门槛，增加同话题反馈退避 |
+| `wow-companion/apps/stage-tamagotchi/src/renderer/stores/wow-companion.ts` | 串接现有生产者、统一仲裁与`speakCompanion()` |
 | 拟新增 `.../renderer/stores/wow-companion-conversation-runtime.ts` | 拥有短期线程、回应归属和语气生命周期，不另起Pinia存档 |
 | 拟新增 `.../renderer/stores/wow-companion-expression-policy.ts` | 有界候选池、事件合并和表达选择 |
 | 现有备份服务及`wow-backup`契约 | 增加v2档案导出恢复，验证删除与容量边界 |
-| `airi/packages/i18n` | 新设置和固定回退文本适配现有12种语言 |
+| `wow-companion/packages/i18n` | 新设置和固定回退文本适配现有12种语言 |
 
 短期语气逻辑先放在会话运行模块中。
 只有形成独立状态所有者或被多个业务复用时，再拆模块。
@@ -571,7 +571,7 @@ API缺失、记录过期、角色切换或桥接错误时，暂停自动核对�
 - [角色档案](wow-companion-character-archive.md)：角色范围和持久事实。
 - [备份](wow-companion-backup.md)：导出恢复范围和个人数据边界。
 - [记忆schema](../../../apps/stage-tamagotchi/src/shared/wow-companion-memory.ts)。
-- [记忆主进程所有者](../../../apps/stage-tamagotchi/src/main/services/airi/wow-companion-memory.ts)。
+- [记忆主进程所有者](../../../apps/stage-tamagotchi/src/main/services/wow-companion/wow-companion-memory.ts)。
 - [目标与记忆聊天工具](../../../apps/stage-tamagotchi/src/renderer/stores/wow-companion-memory-conversation.ts)。
 - [话题选择与记忆投影](../../../apps/stage-tamagotchi/src/renderer/stores/wow-companion-chatter-context.ts)。
 - [统一陪伴入口](../../../apps/stage-tamagotchi/src/renderer/stores/wow-companion.ts)。

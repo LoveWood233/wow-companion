@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using Eventa;
 using GdKirie.EventaAdapter;
@@ -13,17 +12,6 @@ internal sealed record OpenDevtoolsWindowPayload(
     int? Height,
     int? X,
     int? Y);
-internal sealed record NoticeOpenPayload(
-    string? Id,
-    string Route,
-    string? Type,
-    Dictionary<string, JsonElement>? Payload);
-internal sealed record NoticePagePayload(string? Id);
-internal sealed record NoticePendingPayload(
-    string Id,
-    string? Type,
-    Dictionary<string, JsonElement>? Payload);
-internal sealed record NoticeActionPayload(string Id, string Action);
 internal sealed record AuthTokensPayload(
     string AccessToken,
     string? RefreshToken,
@@ -80,18 +68,6 @@ internal static class WowCompanionDesktopEvents
 
     public static readonly InvokeEventDefinition<EmptyPayload, EmptyPayload> QuitApp =
         new("eventa:invoke:electron:app:quit");
-
-    public static readonly InvokeEventDefinition<bool, NoticeOpenPayload> OpenNotice =
-        new("eventa:invoke:open:electron:windows:notice");
-
-    public static readonly InvokeEventDefinition<EmptyPayload, NoticeActionPayload> NoticeAction =
-        new("eventa:invoke:action:electron:windows:notice");
-
-    public static readonly InvokeEventDefinition<NoticePendingPayload?, NoticePagePayload> NoticePageMounted =
-        new("eventa:invoke:page-mounted:electron:windows:notice");
-
-    public static readonly InvokeEventDefinition<EmptyPayload, NoticePagePayload> NoticePageUnmounted =
-        new("eventa:invoke:page-unmounted:electron:windows:notice");
 
     public static readonly InvokeEventDefinition<EmptyPayload, EmptyPayload> AuthStartLogin =
         new("eventa:invoke:electron:auth:start-login");
@@ -201,22 +177,6 @@ internal static class WowCompanionDesktopContracts
                 WowCompanionDesktopJsonContext.Default.EmptyPayload,
                 WowCompanionDesktopJsonContext.Default.EmptyPayload)
             .RegisterInvoke(
-                WowCompanionDesktopEvents.OpenNotice,
-                WowCompanionDesktopJsonContext.Default.Boolean,
-                WowCompanionDesktopJsonContext.Default.NoticeOpenPayload)
-            .RegisterInvoke(
-                WowCompanionDesktopEvents.NoticeAction,
-                WowCompanionDesktopJsonContext.Default.EmptyPayload,
-                WowCompanionDesktopJsonContext.Default.NoticeActionPayload)
-            .RegisterInvoke(
-                WowCompanionDesktopEvents.NoticePageMounted,
-                WowCompanionDesktopJsonContext.Default.NoticePendingPayload,
-                WowCompanionDesktopJsonContext.Default.NoticePagePayload)
-            .RegisterInvoke(
-                WowCompanionDesktopEvents.NoticePageUnmounted,
-                WowCompanionDesktopJsonContext.Default.EmptyPayload,
-                WowCompanionDesktopJsonContext.Default.NoticePagePayload)
-            .RegisterInvoke(
                 WowCompanionDesktopEvents.AuthStartLogin,
                 WowCompanionDesktopJsonContext.Default.EmptyPayload,
                 WowCompanionDesktopJsonContext.Default.EmptyPayload)
@@ -290,11 +250,6 @@ internal static class WowCompanionDesktopContracts
 [JsonSerializable(typeof(OpenSettingsPayload))]
 [JsonSerializable(typeof(SettingsNavigatePayload))]
 [JsonSerializable(typeof(OpenDevtoolsWindowPayload))]
-[JsonSerializable(typeof(bool))]
-[JsonSerializable(typeof(NoticeOpenPayload))]
-[JsonSerializable(typeof(NoticePagePayload))]
-[JsonSerializable(typeof(NoticePendingPayload))]
-[JsonSerializable(typeof(NoticeActionPayload))]
 [JsonSerializable(typeof(AuthTokensPayload))]
 [JsonSerializable(typeof(AuthErrorPayload))]
 [JsonSerializable(typeof(AuthConfigurationPayload))]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
 import hmac
 import json
 import os
@@ -20,7 +21,7 @@ from retail_query import RetailDatabase
 from state import CompanionState, validate_config
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "2.27.0"
+VERSION = "2.30.0"
 
 
 def allowed_origin(origin: str | None) -> bool:
@@ -138,6 +139,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/":
             self._send(200, (ROOT / "index.html").read_bytes(), "text/html; charset=utf-8")
+        elif path == "/favicon.ico":
+            self._send(204, b"", "image/x-icon")
         elif path in ("/health", "/api/health"):
             self._json(200, {"ok": True, "service": "wow-companion-bridge", "version": VERSION,
                              "protocol": self.server.state.protocol, "game": self.server.state.game,
@@ -171,7 +174,7 @@ class Handler(BaseHTTPRequestHandler):
             with self.server.state.lock:
                 frame = self.server.state.frame_bmp
             if frame is None:
-                self._json(404, {"error": "尚无真实截图；演示模式不生成伪造截图"})
+                self._json(404, {"error": "尚无真实截图，请等待采集到游戏网格。"})
             else:
                 self._send(200, frame, "image/bmp")
         else:
@@ -253,10 +256,21 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def capture_loop(state: CompanionState, stop: threading.Event, config_path: Path | None = None) -> None:
+    with ExitStack() as resources:
+        _capture_loop(state, stop, config_path, resources)
+
+
+def _capture_loop(state, stop, config_path, resources):
     # Query-only mode never imports window discovery or screen-capture modules.
     from capture import ScreenCapture, to_bmp
     from connection import ConnectionReader
     from window import WindowFailure, WindowsGameWindows
+    from window_capture import FramePending
+
+    def update_preview(image):
+        if image is not None:
+            state.frame_bmp = to_bmp(image.pixels, image.width, image.height)
+
     reader = None
     capture = None
     revision = -1
@@ -271,6 +285,8 @@ def capture_loop(state: CompanionState, stop: threading.Event, config_path: Path
                 try:
                     if capture is None:
                         capture = ScreenCapture()
+                        if getattr(capture, "window_only", False) is True:
+                            resources.callback(capture.close)
                     if reader is None:
                         reader = ConnectionReader(WindowsGameWindows(), state.game,
                                                   config_path.with_name(config_path.name + ".calibration.json") if config_path else None)
@@ -283,22 +299,20 @@ def capture_loop(state: CompanionState, stop: threading.Event, config_path: Path
                 state.capture_error("无法创建 Windows 画面采集器；请检查运行环境")
             else:
                 try:
-                    try:
-                        snapshot = reader.read(capture, config, state.protocol,
-                                               commit_guard=state.calibration_guard(config, revision))
-                    finally:
-                        if reader.image is not None:
-                            pixels = reader.image.pixels
-                            width, height = reader.image.width, reader.image.height
+                    snapshot = reader.read(capture, config, state.protocol,
+                                           commit_guard=state.calibration_guard(config, revision))
                     with state.lock:
-                        # Config/demo may have changed while BitBlt was running.
+                        # The user can change profiles while a window frame is being decoded.
                         if state.config == config and state.capture_revision == revision and not state.demo:
                             state.report_connection(reader.diagnostic, source_token=reader.source_token, transient=reader.transient_error)
-                            if reader.image is not None:
-                                state.frame_bmp = to_bmp(pixels, width, height)
+                            update_preview(reader.image)
                             if snapshot is not None:
                                 state.ingest(snapshot)
+                except FramePending:
+                    pass
                 except WindowFailure as exc:
+                    if getattr(capture, "window_only", False) is True:
+                        capture.close()
                     with state.lock:
                         if state.capture_revision == revision and not state.demo:
                             reader.blocked(exc.code)
@@ -318,42 +332,42 @@ def capture_loop(state: CompanionState, stop: threading.Event, config_path: Path
                 except InventoryError as exc:
                     with state.lock:
                         if state.config == config and state.capture_revision == revision and not state.demo:
-                            state.frame_bmp = to_bmp(pixels, width, height)
+                            update_preview(reader.image)
                             state.capture_inventory_error(str(exc))
                 except QuestError as exc:
                     with state.lock:
                         if state.config == config and state.capture_revision == revision and not state.demo:
-                            state.frame_bmp = to_bmp(pixels, width, height)
+                            update_preview(reader.image)
                             state.capture_quests_error(str(exc))
                 except WeaponSkillError as exc:
                     with state.lock:
                         if state.config == config and state.capture_revision == revision and not state.demo:
-                            state.frame_bmp = to_bmp(pixels, width, height)
+                            update_preview(reader.image)
                             state.capture_weapon_skills_error(str(exc))
                 except TalentError as exc:
                     with state.lock:
                         if state.config == config and state.capture_revision == revision and not state.demo:
-                            state.frame_bmp = to_bmp(pixels, width, height)
+                            update_preview(reader.image)
                             state.capture_talents_error(str(exc))
                 except EquipmentLoadoutError as exc:
                     with state.lock:
                         if state.config == config and state.capture_revision == revision and not state.demo:
-                            state.frame_bmp = to_bmp(pixels, width, height)
+                            update_preview(reader.image)
                             state.capture_loadout_error(str(exc))
                 except EquipmentComparisonError as exc:
                     with state.lock:
                         if state.config == config and state.capture_revision == revision and not state.demo:
-                            state.frame_bmp = to_bmp(pixels, width, height)
+                            update_preview(reader.image)
                             state.capture_comparison_error(str(exc))
                 except EquipmentOfferError as exc:
                     with state.lock:
                         if state.config == config and state.capture_revision == revision and not state.demo:
-                            state.frame_bmp = to_bmp(pixels, width, height)
+                            update_preview(reader.image)
                             state.capture_offer_error(str(exc))
                 except EquipmentSwapError as exc:
                     with state.lock:
                         if state.config == config and state.capture_revision == revision and not state.demo:
-                            state.frame_bmp = to_bmp(pixels, width, height)
+                            update_preview(reader.image)
                             state.capture_swap_error(str(exc))
                 except FrameError as exc:
                     with state.lock:
@@ -361,11 +375,15 @@ def capture_loop(state: CompanionState, stop: threading.Event, config_path: Path
                             state.report_connection(reader.diagnostic, source_token=reader.source_token, transient=reader.transient_error)
                             state.capture_error(str(exc))
                 except (OSError, ValueError) as exc:
+                    if getattr(capture, "window_only", False) is True:
+                        capture.close()
                     with state.lock:
                         if state.capture_revision == revision and not state.demo:
                             reader.blocked("access-denied" if getattr(exc, "winerror", None) == 5 else "capture-failed")
                             state.report_connection(reader.diagnostic, source_token=reader.source_token, transient=reader.transient_error)
-                            state.capture_error("屏幕采集失败")
+                            state.capture_error("游戏窗口采集失败")
+        elif getattr(capture, "window_only", False) is True:
+            capture.close()
         stop.wait(config["pollMs"] / 1000)
 
 

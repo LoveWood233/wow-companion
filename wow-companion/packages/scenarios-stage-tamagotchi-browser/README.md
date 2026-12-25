@@ -43,7 +43,7 @@ Expected results:
 - Raw: `27` files under `packages/scenarios-stage-tamagotchi-browser/artifacts/raw`
 - Final docs assets: `manual-*.avif` and `intro-chat-window.avif` under `wow-companion-docs/content/en/docs/manual/tamagotchi/setup-and-use/assets`
 
-The documentation lives in [moeru-ai/wow-companion-docs](https://github.com/moeru-ai/airi-docs). Clone it to `wow-companion-docs/` at the repository root (ignored by Git) before capturing.
+See the [project guide](../../../README.md).
 
 ## Capture Flags
 

@@ -39,6 +39,19 @@ def fragments(record):
 
 
 class CharacterArchiveTests(unittest.TestCase):
+    def test_realm_clock_and_weekly_reset_reach_calendar_without_changing_old_records(self):
+        self.assertEqual(validate_archive(archive("schedule", SCHEDULE))["data"], SCHEDULE)
+        data = {**SCHEDULE, "nextWeeklyResetAt": NOW + 600, "serverUtcOffsetMinutes": 480}
+        record = archive("schedule", data)
+        self.state.ingest(snapshot())
+        for fragment in fragments(record):
+            self.state.ingest(fragment)
+        self.assertEqual(self.state.view()["calendar"], data)
+        for invalid in ({"nextWeeklyResetAt": NOW}, {"nextWeeklyResetAt": NOW + 9 * 86400},
+                        {"serverUtcOffsetMinutes": 841}, {"serverUtcOffsetMinutes": 1}, {"nextWeeklyResetAt": True}):
+            with self.subTest(invalid=invalid), self.assertRaises(FrameError):
+                validate_archive(archive("schedule", {**data, **invalid}))
+
     def setUp(self):
         self.now = 0
         self.state = CompanionState(clock=lambda: self.now, wall_clock=lambda: NOW + self.now)

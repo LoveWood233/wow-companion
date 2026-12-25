@@ -1094,7 +1094,7 @@ pages:
             search_voices_placeholder: ค้นหาเสียง...
             search_voices_results: พบ {count} จาก {total} เสียง
             unsupported_voice_warning_title: ไม่มีเสียงที่รองรับ
-            unsupported_voice_warning_content: ลองใช้โมเดลหรือผู้ให้บริการอื่น เรากำลังพยายามรองรับเสียงทั้งหมดของโมเดลนี้ให้เร็วที่สุด ถ้าคุณต้องการด่วน โปรดแจ้งเราบน GitHub ที่ https://github.com/LoveWood233/wow-airi-companion/issues
+            unsupported_voice_warning_content: ลองใช้โมเดลหรือผู้ให้บริการอื่น เรากำลังพยายามรองรับเสียงทั้งหมดของโมเดลนี้ให้เร็วที่สุด ถ้าคุณต้องการด่วน โปรดแจ้งเราบน GitHub ที่ https://github.com/LoveWood233/wow-companion/issues
             show_less: แสดงน้อยลง
             show_more: แสดงเพิ่มเติม
             title: ผู้ให้บริการ
@@ -1675,7 +1675,7 @@ pages:
                 validators:
                   openai-compatible-check-connectivity:
                     label: Ollama ต้องตั้งค่าเพิ่มเติม
-                    content: ขออภัยที่การตรวจสอบการเชื่อมต่อของ Ollama ล้มเหลว ไม่ต้องกังวล สำหรับ Ollama ต้องตั้งค่าเพิ่มเติมจึงจะผ่านการตรวจสอบได้ คุณต้องตั้งค่า <code>OLLAMA_HOST</code> อย่างชัดเจนเมื่อเริ่มแอปพลิเคชัน Ollama หรือเซิร์ฟเวอร์ Ollama CLI ดูรายละเอียดได้ใน <a href="https://airi.moeru.ai/docs/en/docs/manual/integrations/providers/chat/ollama">คู่มือการเชื่อมต่อ Ollama</a>
+                    content: ขออภัยที่การตรวจสอบการเชื่อมต่อของ Ollama ล้มเหลว ไม่ต้องกังวล สำหรับ Ollama ต้องตั้งค่าเพิ่มเติมจึงจะผ่านการตรวจสอบได้ คุณต้องตั้งค่า <code>OLLAMA_HOST</code> อย่างชัดเจนเมื่อเริ่มแอปพลิเคชัน Ollama หรือเซิร์ฟเวอร์ Ollama CLI ดูรายละเอียดได้ใน <a href="https://docs.ollama.com/faq">คู่มือการเชื่อมต่อ Ollama</a>
     common:
       continueAnyway: ดำเนินการต่อ
       goToModelSelection: เลือกโมเดล →

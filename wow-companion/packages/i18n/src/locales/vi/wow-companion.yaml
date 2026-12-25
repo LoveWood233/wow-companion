@@ -1,4 +1,11 @@
 title: Bạn đồng hành WoW
+connection-details:
+  reasons:
+    window-minimized: Cửa sổ trò chơi đang thu nhỏ. Khôi phục để tiếp tục đọc.
+    window-occluded: Một cửa sổ khác che lưới trò chơi. Di chuyển cửa sổ đó để tự động đọc tiếp.
+    grid-unreadable: Không thấy lưới hoặc lưới bị mờ. Hãy kiểm tra tiện ích, tỷ lệ hiển thị và vị trí hiệu chỉnh.
+    grid-invalid: Dữ liệu lưới không hợp lệ. Đang tự động thử lại. Nếu lỗi vẫn còn, hãy kiểm tra phiên bản trò chơi và tiện ích.
+sync-character-profile: Đã nhận tín hiệu. Đang chờ tiện ích tự động gửi hồ sơ nhân vật hiện tại.
 description: Hãy cùng nhau ở Azeroth. Đọc tình trạng nhân vật và phản ứng vào những khoảnh khắc quan trọng.
 product:
   about-title: Về Bạn đồng hành WoW
@@ -715,6 +722,9 @@ archives:
   diagnostics: 'Chẩn đoán kết nối và cài đặt chụp hình'
   activity: 'Sự kiện và trình diễn'
 fixed-notices:
+  another-level_up: '{player} lên cấp {level} rồi! Đập tay nào!'
+  another-death: 'Nghỉ lấy sức một chút nhé, {player}. Mình ở ngay đây.'
+  another-revive: 'Mừng cậu trở lại, {player}! Cứ từ từ thôi nhé.'
   level_up: '{player}, chúc mừng đạt cấp {level}. Bạn lại mạnh hơn rồi.'
   death: '{player}, lần gục ngã này chưa kết thúc hành trình. Mình sẽ cùng bạn thử lại.'
   revive: 'Chào mừng trở lại, {player}. Những cuộc phiêu lưu mới đang chờ chúng ta.'
@@ -739,3 +749,67 @@ player-address:
   saved: 'Đã lưu tên.'
   invalid: 'Nhập từ 1 đến 40 ký tự, không chứa dấu xuống dòng hoặc ký tự điều khiển.'
   conversation-hint: 'Bạn cũng có thể nói “call me Alex” trong trò chuyện để lưu tên cố định.'
+blue-posts:
+  menu: 'Xem tóm tắt bài đăng chính thức của Blizzard'
+  title: 'Bài đăng của Blizzard'
+  prompt:
+    hotfix: 'Blizzard vừa công bố các bản sửa lỗi nóng. Xem ngay không?'
+    updates: 'Blizzard vừa đăng tin mới. Xem ngay không?'
+    countdown: 'Đóng sau {seconds} giây'
+    accept: 'Có'
+    dismiss: 'Không'
+  startup: 'Từ lần mở ứng dụng trước'
+  week: '7 ngày qua'
+  timezone: 'Giờ Bắc Kinh'
+  updated: 'Cập nhật lúc {time}'
+  total: '{count} cập nhật'
+  category:
+    all: 'Tất cả'
+    class: 'Thay đổi lớp nhân vật'
+    game: 'Thay đổi trò chơi'
+    other: 'Tin khác'
+  edition:
+    all: 'Mọi phiên bản'
+    forever: 'Bản vĩnh viễn'
+    retail: 'Bản hiện hành'
+    classic: 'Bản cổ điển'
+    general: 'Chung'
+  source:
+    all: 'Mọi nguồn'
+    china: 'WoW Trung Quốc'
+    news: 'Trang Mỹ (tiếng Anh)'
+    forums: 'Diễn đàn Mỹ (tiếng Anh)'
+  hotfix: 'Sửa lỗi nóng'
+  original: 'Đọc bản gốc'
+  loading: 'Đang tìm bài đăng chính thức…'
+  unavailable: 'Không tải được tất cả bài đăng từ {sources}. Một số tin có thể bị thiếu.'
+  error: 'Không thể tải bản tóm tắt.'
+  link-error: 'Không thể mở bài đăng gốc.'
+  retry: 'Thử lại'
+  empty: 'Không có bài đăng chính thức mới trong khoảng thời gian này.'
+  missing: 'Không có bài đăng để hiển thị.'
+  no-match: 'Không có bài đăng nào khớp với bộ lọc.'
+  reset: 'Xóa bộ lọc'
+  personal:
+    title: 'Thay đổi cho lớp nhân vật của bạn'
+    expand: 'Xem cả {count} thay đổi'
+    collapse: 'Thu gọn'
+    notice: '{name} ơi, bài đăng ngày {date} của Blizzard có thay đổi cho lớp {className}. Xem danh sách đầy đủ ở mục “Thay đổi lớp nhân vật”. {change}'
+    notice-us: '{name} ơi, bài đăng ngày {date} của Blizzard tại Mỹ có thay đổi cho lớp {className}. Xem danh sách đầy đủ ở mục “Thay đổi lớp nhân vật”. {change}'
+    classes:
+      WARRIOR: 'Chiến binh'
+      HUNTER: 'Thợ săn'
+      MAGE: 'Pháp sư'
+      ROGUE: 'Đạo tặc'
+      PALADIN: 'Thánh kỵ sĩ'
+      WARLOCK: 'Thuật sĩ'
+      PRIEST: 'Tu sĩ'
+      DRUID: 'Druid'
+      SHAMAN: 'Pháp sư nguyên tố'
+      DEATHKNIGHT: 'Kỵ sĩ tử thần'
+      MONK: 'Võ tăng'
+      DEMONHUNTER: 'Thợ săn quỷ'
+      EVOKER: 'Triệu long sư'
+      WITCH: 'Phù thủy'
+      SLAYER: 'Đồ tể'
+      INQUISITOR: 'Thẩm phán'

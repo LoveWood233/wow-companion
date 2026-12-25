@@ -8,10 +8,10 @@
     "url": "https://github.com/LoveWood233"
   },
   "license": "MIT",
-  "homepage": "https://github.com/LoveWood233/wow-airi-companion",
+  "homepage": "https://github.com/LoveWood233/wow-companion",
   "repository": {
     "type": "git",
-    "url": "https://github.com/LoveWood233/wow-airi-companion.git",
+    "url": "https://github.com/LoveWood233/wow-companion.git",
     "directory": "wow-companion/packages/unocss-preset-fonts"
   },
   "exports": {

@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { companionProductVersion, companionProjectUrl } from '@wow-companion/stage-ui/constants/wow-companion-product'
+import { WOW_COMPANION_PROJECT_URL } from '@wow-companion/stage-ui/constants/public-links'
 import { SettingsCard } from '@wow-companion/ui'
 import { useI18n } from 'vue-i18n'
 
 import companionIcon from '../../../resources/icon.png'
+
+import { companionReleaseVersion } from '../../shared/product-version'
 
 const { t } = useI18n()
 </script>
@@ -23,13 +25,13 @@ const { t } = useI18n()
       <dl :class="['flex items-center justify-between gap-4']">
         <dt>{{ t('wow-companion.product.version') }}</dt>
         <dd :class="['font-mono']">
-          {{ companionProductVersion }}
+          {{ companionReleaseVersion }}
         </dd>
       </dl>
       <p :class="['text-sm text-neutral-600 dark:text-neutral-300']">
         {{ t('wow-companion.product.local-provider-note') }}
       </p>
-      <a :href="companionProjectUrl" target="_blank" rel="noopener noreferrer" :class="['inline-flex items-center gap-2 text-primary-700 underline dark:text-primary-300']">
+      <a :href="WOW_COMPANION_PROJECT_URL" target="_blank" rel="noopener noreferrer" :class="['inline-flex items-center gap-2 text-primary-700 underline dark:text-primary-300']">
         <span :class="['i-simple-icons:github h-4 w-4']" />
         {{ t('wow-companion.product.project') }}
       </a>

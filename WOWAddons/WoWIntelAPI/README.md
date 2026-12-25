@@ -21,12 +21,12 @@
 在 PowerShell 中运行：
 
 ```powershell
-cd I:\GameTools\WOWAddons\WoWIntelAPI
+Set-Location I:\GameTools\wow-companion\WOWAddons\WoWIntelAPI
 python server.py
 ```
 
 打开 <http://127.0.0.1:8765/>，可点击示例查询。按 Ctrl+C 停止。
-也可运行 `start.ps1`。端口被占用时使用 `python server.py --port 8766`。
+也可运行 `.\start.ps1`。端口被占用时，运行 `.\start.ps1 -Port 0` 或 `python server.py --port 0`，打开终端显示的本机地址。
 服务仅监听 `127.0.0.1`，未开放跨域访问或公网服务，也不会自动随系统启动。
 
 若服务由开发助手在后台启动，可运行 `stop.ps1` 停止；它会检查 `server.pid` 对应的进程确实在运行本目录的服务脚本，再停止该进程。后台运行日志为 `server.stdout.log` 和 `server.stderr.log`。

@@ -10,13 +10,15 @@ import { BrowserBackupStorage } from './wow-browser-backup'
 const meta = { sessionId: 'backup-test-session', userId: 'backup-test-user', characterId: 'backup-test-card', createdAt: 1, updatedAt: 2, cloudChatId: 'remote', cloudMaxSeq: 10, recipeId: 'recipe', task: { status: 'running' as const, startedAt: 1 }, hidden: true }
 const indexKey = `local:chat:index:${meta.userId}`
 const sessionKey = `local:chat:sessions:${meta.sessionId}`
+const orphanId = 'backup-test-unindexed'
+const orphanKey = `local:chat:sessions:${orphanId}`
 const outboxKey = 'outbox:backup-test-send'
 const preferences = ['wow-companion-cards', 'settings/language', 'settings/providers/openai/apiKey']
 const boundary = new BrowserBackupStorage()
 
 async function clear() {
   for (const key of await localStorageKeys()) {
-    if (key === indexKey || key === sessionKey || key.startsWith('local:chat:sessions:restored-'))
+    if (key === indexKey || key === sessionKey || key === orphanKey || key.startsWith('local:chat:sessions:restored-'))
       await storage.removeItem(key)
   }
   await storage.removeItem(outboxKey)
@@ -35,17 +37,32 @@ beforeEach(clear)
 afterEach(clear)
 
 describe('saved browser backup with real IndexedDB', () => {
-  it('enumerates canonical local keys without reading or including send queues', async () => {
+  it('keeps unindexed chats only for rollback and excludes send queues from both backups', async () => {
     await seed()
+    const orphan = { meta: { ...meta, sessionId: orphanId }, messages: [{ role: 'user', content: 'not indexed' }] }
+    await storage.setItemRaw(orphanKey, orphan)
     const keys = await localStorageKeys()
     expect(keys).toContain(indexKey)
     expect(keys).toContain(sessionKey)
+    expect(keys).toContain(orphanKey)
     expect(keys).not.toContain(outboxKey)
     expect(keys.some(key => key.includes('wow-companion-local'))).toBe(false)
     expect((await boundary.read(false, true)).chats).toBeNull()
-    const snapshot = await boundary.read(true, true)
+    const rollback = await boundary.read(true, false)
     const canonicalChats = keys.filter(key => key.startsWith('local:chat:index:') || key.startsWith('local:chat:sessions:')).sort()
-    expect(snapshot.chats?.map(([key]) => key).sort()).toEqual(canonicalChats)
+    expect(rollback.chats?.map(([key]) => key).sort()).toEqual(canonicalChats)
+
+    const portable = await boundary.read(true, true)
+    const exportedKeys = portable.chats?.map(([key]) => key)
+    expect(exportedKeys).toContain(indexKey)
+    expect(exportedKeys).toContain(sessionKey)
+    expect(exportedKeys).not.toContain(orphanKey)
+    expect(exportedKeys).not.toContain(outboxKey)
+
+    await storage.removeItem(orphanKey)
+    await boundary.apply(rollback, { settings: false, history: false, chats: true }, true)
+    expect(await storage.getItemRaw(orphanKey)).toEqual(orphan)
+    expect(await storage.getItemRaw(outboxKey)).toEqual({ pending: true })
   })
 
   it('excludes credential settings and scrubs structured persona credentials', async () => {

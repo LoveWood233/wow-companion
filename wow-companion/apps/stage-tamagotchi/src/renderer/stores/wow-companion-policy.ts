@@ -27,6 +27,12 @@ function eventLifetime(type: CompanionEvent['type']) {
   return type === 'low_health' ? 10_000 : 30_000
 }
 
+/** Equipment needs a same-slot comparison. The equipment controller handles it separately. */
+export function allowsLootNotice(category: CompanionEvent['lootCategory'], settings: CompanionSettings) {
+  return (category === 'material' && settings.lootMaterials)
+    || (category === 'quest' && settings.lootQuestItems)
+}
+
 /**
  * Tracks one bridge cursor and one character session. New sessions establish a baseline.
  * Muting discards events. Combat and cooldown retain at most one recent event.
@@ -136,6 +142,6 @@ export class CompanionPolicy {
       || (event.type === 'death' && settings.death)
       || (event.type === 'revive' && settings.revive)
       || event.type === 'low_health'
-      || event.type === 'loot'
+      || (event.type === 'loot' && allowsLootNotice(event.lootCategory, settings))
   }
 }

@@ -4,8 +4,10 @@ import { PiniaColada } from '@pinia/colada'
 import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { createSyncedPiniaPlugin } from 'pinia-plugin-synced'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp } from 'vue'
+import { createApp, nextTick } from 'vue'
+import { useI18n } from 'vue-i18n'
 
+import { stubModuleFetch } from './__tests__/stub-module-fetch'
 import { useWowCompanionCardStore } from './wow-companion-card'
 
 const syncedContexts: Array<{
@@ -13,9 +15,12 @@ const syncedContexts: Array<{
   runtime: SyncedPiniaRuntime
 }> = []
 
-vi.mock('vue-i18n', () => ({
-  useI18n: () => ({ t: (key: string) => key }),
-}))
+vi.mock('vue-i18n', async (importOriginal) => {
+  const { createI18n } = await importOriginal<typeof import('vue-i18n')>()
+  const { default: messages } = await import('@wow-companion/i18n/locales')
+  const i18n = createI18n({ legacy: false, locale: 'en', messages })
+  return { useI18n: () => i18n.global }
+})
 
 function createSyncedContext(namespace: string, leadership: LeadershipMode) {
   const pinia = createPinia()
@@ -30,10 +35,11 @@ function createSyncedContext(namespace: string, leadership: LeadershipMode) {
   return { pinia, runtime }
 }
 
-describe('wow-companion card Live2D control synchronization', () => {
+describe('wow-companion cards', () => {
   beforeEach(() => {
     localStorage.clear()
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ voices: [], recommended: {}, data: [] })))
+    useI18n().locale.value = 'en'
+    stubModuleFetch(async () => Response.json({ voices: [], recommended: {}, data: [] }))
   })
 
   afterEach(() => {
@@ -43,6 +49,29 @@ describe('wow-companion card Live2D control synchronization', () => {
     }
     vi.unstubAllGlobals()
     localStorage.clear()
+  })
+
+  it('keeps saved names and descriptions when switching languages', async () => {
+    const { pinia, runtime } = createSyncedContext(crypto.randomUUID(), 'leader-only')
+    await vi.waitFor(() => expect(runtime.isLeader()).toBe(true))
+    const store = useWowCompanionCardStore(pinia)
+    await store.initialize()
+    const { locale } = useI18n()
+    const original = { name: 'WoW Companion', description: store.activeCard?.description }
+    expect(store.activeCard).toMatchObject(original)
+
+    locale.value = 'zh-Hans'
+    await nextTick()
+    expect(store.builtInCard.name).toBe('魔兽陪伴精灵')
+    expect(store.builtInCard.description).not.toBe(original.description)
+    expect(store.activeCard).toMatchObject(original)
+
+    const edited = { name: 'Luna', description: 'A custom companion', version: '1.0.0' }
+    await store.updateCard('default', edited)
+    locale.value = 'en'
+    await nextTick()
+    expect(store.activeCardId).toBe('default')
+    expect(store.activeCard).toMatchObject(edited)
   })
 
   it('routes a follower policy update through the leader once', async () => {

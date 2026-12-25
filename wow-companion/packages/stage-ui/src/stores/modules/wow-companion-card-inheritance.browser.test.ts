@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 
 import { useProviderStore } from '../providers/provider'
+import { stubModuleFetch } from './__tests__/stub-module-fetch'
 import { useConsciousnessStore } from './consciousness'
 import { useVisionStore } from './vision'
 import { useWowCompanionCardStore } from './wow-companion-card'
@@ -33,7 +34,7 @@ function createContext(runtime?: SyncedPiniaRuntime) {
 describe('persisted and replicated card defaults', () => {
   beforeEach(() => {
     localStorage.clear()
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ voices: [], recommended: {}, data: [] }))))
+    stubModuleFetch(async () => Response.json({ voices: [], recommended: {}, data: [] }))
   })
 
   afterEach(() => {

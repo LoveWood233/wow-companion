@@ -247,7 +247,7 @@ class RetailHttpTests(unittest.TestCase):
         self.assertEqual(health["instanceId"], INSTANCE)
         self.assertEqual(health["mode"], "query-only")
         self.assertEqual(health["capabilities"], ["retail-db2"])
-        self.assertEqual(health["version"], "2.27.0")
+        self.assertEqual(health["version"], "2.30.0")
         self.assertNotIn(TOKEN, body.decode())
         self.assertIsNone(self.server.state)
 
@@ -282,7 +282,7 @@ class RetailOwnedCliTests(unittest.TestCase):
             create_database(database)
             instance = str(uuid.uuid4())
             wrapper = ('import server,sys\n'
-                       'assert not any(name in sys.modules for name in ("capture","connection","window","geometry"))\n'
+                       'assert not any(name in sys.modules for name in ("capture","connection","window","geometry","window_capture","grid_locator"))\n'
                        'def fail(*args): raise RuntimeError("capture must not run")\n'
                        'server.capture_loop=fail\nserver.main()\n')
             child = subprocess.Popen([sys.executable, "-u", "-c", wrapper, "--query-only", "--game", "retail", "--port", str(port),

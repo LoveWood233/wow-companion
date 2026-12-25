@@ -8,7 +8,7 @@ const count = pipe(nonnegative, integer())
 /** Decoder evidence for one verified game window. These fields do not establish character freshness by themselves. */
 export const connectionSchema = object({
   phase: picklist(['locating', 'validating', 'connected', 'blocked', 'error']),
-  reason: nullable(picklist(['window-missing', 'window-minimized', 'window-hidden', 'multiple-windows', 'window-changed', 'grid-unreadable', 'access-denied', 'capture-failed', 'calibration-save-failed', 'heartbeat-stale', 'unsupported-platform', 'window-query-failed'])),
+  reason: nullable(picklist(['window-missing', 'window-minimized', 'window-hidden', 'window-occluded', 'multiple-windows', 'window-changed', 'grid-unreadable', 'grid-invalid', 'access-denied', 'capture-failed', 'calibration-save-failed', 'heartbeat-stale', 'unsupported-platform', 'window-query-failed'])),
   attempts: count,
   consecutive: pipe(count, maxValue(3)),
   lastFrameAt: nullable(string()),

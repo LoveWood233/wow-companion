@@ -7,6 +7,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import { companionBridgeFiles } from '../../src/shared/wow-delivery'
 import { companionReleaseVersion, generateReleaseManifest, writeUpdateManifest } from './files'
 
 describe('companion release resources and executable inventory', () => {
@@ -22,7 +23,7 @@ describe('companion release resources and executable inventory', () => {
     await writeFile(join(project, 'package.json'), '{"version":"0.12.0-beta.5"}')
     const bridge = join(source, 'WoWCompanionBridge')
     await mkdir(bridge, { recursive: true })
-    for (const file of ['server.py', 'capture.py', 'geometry.py', 'connection.py', 'window.py', 'protocol.py', 'state.py', 'item_storage.py', 'macro_import.py', 'macro_native.py', 'retail_query.py', 'index.html'])
+    for (const file of companionBridgeFiles)
       await writeFile(join(bridge, file), file === 'server.py' ? 'VERSION = "2.15.0"\n' : file)
     const python = join(project, 'resources', 'wow-companion-python')
     await mkdir(python, { recursive: true })
@@ -72,7 +73,7 @@ describe('companion release resources and executable inventory', () => {
     expect(release.bridgeVersion).toBe('2.15.0')
     expect(release.addons).toEqual({ retail: '2.15.0', forever: '1.13.0' })
     expect(release.python).toEqual({ minimum: '3.10', modules: [] })
-    expect(release.files).toHaveLength(23)
+    expect(release.files).toHaveLength(25)
     expect(release.files.some(file => file.path === 'wow-companion-python/python.exe')).toBe(true)
     expect(release.files.some(file => file.path === 'wow-companion-bridge/item_storage.py')).toBe(true)
     expect(JSON.stringify(release)).not.toContain('bridge-config.json')
@@ -80,6 +81,17 @@ describe('companion release resources and executable inventory', () => {
     expect(saved).toEqual({ ...release, appVersion: companionReleaseVersion })
     const raw = await readFile(join(source, 'WoWMapCompanion', 'Main.lua'))
     expect(release.files.find(file => file.path.endsWith('WoWMapCompanion/Main.lua'))?.sha256).toBe(createHash('sha256').update(raw).digest('hex'))
+  })
+
+  it.each(['window_capture.py', 'grid_locator.py'])('includes %s in release and update inventories with matching hashes', async (module) => {
+    const { out, release } = await packed()
+    const path = `wow-companion-bridge/${module}`
+    const sha256 = createHash('sha256').update(await readFile(join(source, 'WoWCompanionBridge', module))).digest('hex')
+    expect(release.files.find(file => file.path === path)?.sha256).toBe(sha256)
+    const update = await writeUpdateManifest(out)
+    expect(update.files.find(file => file.path === `resources/${path}`)?.sha256).toBe(sha256)
+    await unlink(join(out, 'resources', path))
+    await expect(writeUpdateManifest(out)).rejects.toThrow(module)
   })
 
   it('rejects missing declared modules and mismatched Infinite manifests', async () => {

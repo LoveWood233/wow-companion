@@ -19,7 +19,6 @@ import { debounce, once } from 'es-toolkit'
 import { isMacOS } from 'std-env'
 
 import icon from '../../../resources/icon.png?asset'
-import macOSTrayIcon from '../../../resources/tray-icon-macos.png?asset'
 
 import { electronAppIconGet, electronAppIconSet } from '../../shared/eventa'
 import { findDominantDisplayArea } from '../../shared/utils/electron/display'
@@ -102,6 +101,7 @@ function isPositionMatch(window: BrowserWindow, targetX: number, targetY: number
 }
 
 interface SetupTrayParams {
+  bluePosts: { openWeek: () => void }
   mainWindow: BrowserWindow
   settingsWindow: SettingsWindowManager
   captionWindow: ReturnType<typeof setupCaptionWindowManager>
@@ -128,8 +128,7 @@ const setupTrayOnce = once((params: SetupTrayParams): void => {
     applyWindowSize(params.mainWindow, width, height, x, y)
   }
 
-  const trayImage = nativeImage.createFromPath(isMacOS ? macOSTrayIcon : icon).resize({ width: 16 })
-  trayImage.setTemplateImage(isMacOS)
+  const trayImage = nativeImage.createFromPath(icon).resize({ width: 16 })
 
   const appTray = new Tray(trayImage)
 
@@ -217,6 +216,7 @@ const setupTrayOnce = once((params: SetupTrayParams): void => {
         ],
       },
       { type: 'separator' },
+      { label: params.i18n.t('wow-companion.blue-posts.menu'), click: () => params.bluePosts.openWeek() },
       { label: params.i18n.t('tamagotchi.electron.tray.menu.labels.label.settings'), click: () => void params.settingsWindow.openWindow('/settings') },
       { label: params.i18n.t('tamagotchi.electron.tray.menu.labels.label.about'), click: () => params.aboutWindow().then(window => toggleWindowShow(window)) },
       { type: 'separator' },

@@ -12,6 +12,16 @@
 
 该插件仅保存宏，不执行宏。手动导入不依赖陪伴精灵或遥测插件。
 
+如需同时安装本插件和对应版本的遥测插件，退出游戏并在 `WOWAddons` 目录运行脚本。请将示例目录换成本机实际路径。
+
+```powershell
+.\Install-WoWMacroImport.ps1 -Game retail  -AddOnsPath 'D:\World of Warcraft\_retail_\Interface\AddOns' -CheckOnly
+.\Install-WoWMacroImport.ps1 -Game forever -AddOnsPath 'D:\World of Warcraft\_forever_\Interface\AddOns' -CheckOnly
+```
+
+选择所需版本，检查通过后去掉 `-CheckOnly` 执行安装。无限服必须提供路径。已有插件会先备份到脚本旁的 `backups` 目录。
+需要观察回执时，在桥接运行后执行 `.\Watch-MacroImport.ps1 -Game forever` 或改用 `-Game retail`。若启动时指定了自定义端口，观察脚本也传入相同的 `-Port`。
+
 ## 校验与保存
 
 - 去除首尾空白，将 Windows 换行转为游戏换行。

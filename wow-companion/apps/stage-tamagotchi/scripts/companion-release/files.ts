@@ -8,11 +8,11 @@ import { join, resolve } from 'node:path'
 
 import { parse } from 'valibot'
 
+import { companionReleaseVersion } from '../../src/shared/product-version'
 import { companionBridgeFiles, companionReleaseSchema } from '../../src/shared/wow-delivery'
 import { localUpdateManifestSchema } from '../../src/shared/wow-local-update'
 
-/** Product releases advance independently from the upstream Electron package version. */
-export const companionReleaseVersion = '2.29.3'
+export { companionReleaseVersion }
 
 async function regularFile(path: string) {
   const info = await lstat(path)

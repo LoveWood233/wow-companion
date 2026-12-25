@@ -16,7 +16,6 @@ RUN --mount=type=cache,id=pnpm-store,target=/root/.pnpm-store \
     pnpm install --frozen-lockfile
 
 RUN pnpm -F @wow-companion/stage-web run build && \
-    ./scripts/build-wow-companion-docs.sh ./apps/stage-web/dist/docs && \
     pnpm -F @wow-companion/stage-ui run story:build && \
     mv ./packages/stage-ui/.histoire/dist ./apps/stage-web/dist/ui
 

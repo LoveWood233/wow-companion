@@ -91,6 +91,9 @@ export const useFeatureFlagsStore = defineStore('feature-flags', () => {
   }
 
   async function refresh() {
+    if (!offered.some(feature => feature.availability === 'cloud'))
+      return
+
     const version = ++requestVersion
     request?.abort()
     request = new AbortController()

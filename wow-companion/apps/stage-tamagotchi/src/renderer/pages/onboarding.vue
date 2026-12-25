@@ -2,11 +2,13 @@
 import { useElectronEventaInvoke } from '@wow-companion/electron-vueuse'
 import { OnboardingScreen } from '@wow-companion/stage-ui/components'
 import { useOnboardingStore } from '@wow-companion/stage-ui/stores/onboarding'
-import { useTheme } from '@wow-companion/ui'
+import { GhostButton, useTheme } from '@wow-companion/ui'
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import { electronOnboardingClose } from '../../shared/eventa'
 
+const { t } = useI18n()
 const onboardingStore = useOnboardingStore()
 const { isDark } = useTheme()
 const closeWindow = useElectronEventaInvoke(electronOnboardingClose)
@@ -32,6 +34,7 @@ async function handleConfigured() {
     <div :class="['min-h-8 w-full flex-shrink-0 select-none drag-region', bgClass]" />
     <div :class="['mx-8 mb-8 mt-2', 'min-h-0 flex flex-1 flex-col']">
       <OnboardingScreen @skipped="handleSkipped" @configured="handleConfigured" />
+      <GhostButton :class="['mt-2 shrink-0 self-center']" :label="t('settings.dialogs.onboarding.skipForNow')" @click="handleSkipped" />
     </div>
   </div>
 </template>

@@ -9,7 +9,7 @@ local ready, online, combat, dead = false, false, false, false
 local refreshTimers = {}
 local defaults = { telemetry = true, x = 8, y = 8, cell = 1, brightness = 85 }
 local lastBusinessJSON, currentJSON
-local cachedFrame, cachedSeq, cachedTick
+local cachedFrame, cachedSeq, cachedTick, refreshFrame
 local bootstrap, bootstrapTick, gearOwner
 local locationKey, pendingLocation, locationTick
 local pendingHealth, healthTick, healthID, lowThisFight = nil, nil, 0, false
@@ -122,14 +122,19 @@ end
 
 local function Export(final)
     if not ready or not state or state.name == "" then return end
-    -- The disk snapshot follows local observations. Only the login burst sends full character data.
+    -- The login baseline stays fixed during calibration. Later refreshes always use the current snapshot.
     if cachedSeq ~= state.seq or cachedTick ~= state.tick then
         local payload, clean = Protocol.Snapshot(state)
         if not payload then Print(L("遥测编码失败：") .. tostring(clean)); return end
         cachedSeq, cachedTick, currentJSON = state.seq, state.tick, payload
-        if state.online and state.guid ~= "" and state.name ~= "" and state.level > 0 and playerClasses[state.class]
-            and (not bootstrap or bootstrap.guid ~= state.guid) then
+        local validProfile = state.online and state.guid ~= "" and clean.name ~= "" and state.level > 0 and playerClasses[state.class]
+        if validProfile and (not bootstrap or bootstrap.guid ~= state.guid) then
             bootstrap, bootstrapTick = clean, state.tick
+        end
+        local age = bootstrapTick and (state.tick - bootstrapTick) % 2147483647
+        refreshFrame = nil
+        if validProfile and age >= 12 and age % 12 == 0 then
+            refreshFrame = Protocol.Frame(payload)
         end
         local position = pendingLocation and state.online and (state.map > 0 or state.instanceID)
             and state.tick - locationTick < 8 and pendingLocation or nil
@@ -139,9 +144,8 @@ local function Export(final)
         if warning then position = CurrentPosition() end
         local newActivity = locationTick == state.tick or healthTick == state.tick or (warning and warningTick == state.tick)
         local fullFrame = not (position or health or warning) or (not newActivity and state.tick % 2 == 0)
-        if bootstrap and state.online and state.tick - bootstrapTick < 12
+        if validProfile and age < 12
             and not presencePulse and (bootstrapTick == state.tick or fullFrame) then
-            -- Repeat full metadata for screen calibration. Scene changes still describe the current scene.
             local frame = {}
             for key, value in pairs(bootstrap) do frame[key] = value end
             for _, key in ipairs({ "seq", "tick", "map", "zone", "instanceType", "instanceID", "px", "py", "combat", "dead", "online", "afk", "campfire" }) do
@@ -159,7 +163,7 @@ local function Export(final)
     elseif savingHistory and ns.OfflineHistory then
         ns.OfflineHistory.Observe(db.snapshot, currentJSON, true, final)
     end
-    if cachedFrame then Telemetry.Render(Transfer.Current(cachedFrame)) end
+    if cachedFrame then Telemetry.Render(Transfer.Current(cachedFrame, refreshFrame)) end
 end
 
 local function SamplePosition(mapID)
@@ -267,7 +271,13 @@ local function Sample(preserveScene)
     SamplePlayerName(guid)
     if guid ~= state.guid then
         state.class = ""
-        if guid and bootstrap and bootstrap.guid ~= guid then bootstrap, bootstrapTick, cachedFrame = nil, nil, nil end
+        if guid and bootstrap and bootstrap.guid ~= guid then
+            bootstrap, bootstrapTick, cachedFrame, refreshFrame = nil, nil, nil, nil
+            locationKey, pendingLocation, locationTick = nil, nil, nil
+            pendingHealth, healthTick, lowThisFight = nil, nil, false
+            pendingWarning, warningTick, warningGUID = nil, nil, nil
+            state.level, pendingLevel = 0, nil
+        end
     end
     state.guid = guid or state.guid or ""
     state.loginId, state.combatEnds = nil, nil
@@ -384,7 +394,7 @@ local function Initialize()
     local timestamp = Number(Call(GetServerTime) or Call(time), 0)
     local uptime = Number((Call(GetTime) or 0) * 1000, 0)
     state = { v = 3, session = string.format("%d-%d-%d", timestamp, uptime, math.random(100000, 999999)), seq = 0, tick = 0, guid = "", name = "", realm = "", level = 0, class = "", spec = 0, map = 0, zone = L("当前位置暂不可用"), combat = false, dead = false, online = false }
-    Telemetry.Initialize(config)
+    Telemetry.Initialize(config, state)
     Transfer.SetMacroState(state)
     if lowFrequency then lowFrequency.Initialize(state, db) end
     if characterArchive and lowFrequency then characterArchive.Initialize(state, db, lowFrequency.Submit, lowFrequency.SaveLocal) end
@@ -532,9 +542,9 @@ SlashCmdList.WOWFOREVERCOMPANION = function(message)
         local x, y = string.match(arg, "^(%d+)%s+(%d+)$")
         x, y = tonumber(x), tonumber(y)
         if not x or not y or x > 16000 or y > 16000 then Print(L("用法：/wowf pos 8 8（相对游戏客户区左上角）")); return end
-        config.x, config.y = x, y
-        Telemetry.UpdateLayout(); Export()
-        Print(string.format(L("遥测位置：%d, %d；请同步桌面端坐标。"), x, y))
+        Telemetry.Move(x, y)
+        Export()
+        Print(string.format(L("遥测：%s · 左上(%d,%d) · 每格%dpx · 画面区%d×%dpx"), config.telemetry and L("开启") or L("关闭"), config.x, config.y, config.cell, 64 * config.cell, 64 * config.cell))
     elseif command == "cell" or command == "compact" then
         local cell = command == "compact" and 1 or tonumber(arg)
         if not cell or cell ~= math.floor(cell) or cell < 1 or cell > 6 then Print(L("用法：/wowf cell 1（1–6 整数像素）")); return end

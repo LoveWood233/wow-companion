@@ -6,7 +6,7 @@
   "description": "WOW_COMPANION host plugin that bridges VS Code context and UI",
   "repository": {
     "type": "git",
-    "url": "https://github.com/LoveWood233/wow-airi-companion.git",
+    "url": "https://github.com/LoveWood233/wow-companion.git",
     "directory": "wow-companion/integrations/vscode/wow-companion-plugin-vscode"
   },
   "exports": {

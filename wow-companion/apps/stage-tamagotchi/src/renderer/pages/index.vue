@@ -33,8 +33,10 @@ import ControlsIslandRoot from '../components/stage-islands/controls-island/cont
 import ControlsIsland from '../components/stage-islands/controls-island/index.vue'
 import ResourceStatusIsland from '../components/stage-islands/resource-status-island/index.vue'
 import SpeechCaptionBubble from '../components/stage-islands/speech-caption-bubble.vue'
+import WowAdventureBubble from '../components/wow-adventure-bubble.vue'
 
 import { defaultFullscreenSurface, electronAppIsWayland, electronFullscreenExit, electronFullscreenSetMode, electronMainWindowEnterFullscreen, electronMainWindowGetFullscreenState, electronMainWindowSetFullscreenBounds, electronOpenChat, electronOpenInlay, electronOpenOnboarding, electronOpenSettings } from '../../shared/eventa'
+import { wowBlueAction } from '../../shared/eventa/wow-blue-posts'
 import { fullscreenHostPages, fullscreenSurfaceOf } from '../components/fullscreen/surfaces'
 import { useDshPetSpeech } from '../composables/use-dsh-pet-speech'
 import { useFullscreenHost } from '../composables/use-fullscreen-host'
@@ -89,6 +91,7 @@ const shouldFadeOnCursorWithin = ref(false)
 const onboardingStore = useOnboardingStore()
 const openOnboarding = useElectronEventaInvoke(electronOpenOnboarding)
 const openSettings = useElectronEventaInvoke(electronOpenSettings)
+const blueAction = useElectronEventaInvoke(wowBlueAction)
 useWowGuideStartup()
 
 const { isOutside: isOutsideWindow } = useElectronMouseInWindow()
@@ -114,9 +117,10 @@ const openPetChat = useElectronEventaInvoke(electronOpenChat)
 const grabbedWindowSize = shallowRef<{ width: number, height: number }>()
 const setWindowBounds = useElectronEventaInvoke(electron.window.setBounds)
 onMounted(() => void pet.initialize())
-watch(() => pet.pack?.id, () => {
+watch(() => pet.pack?.id, (id, previous) => {
   stageError.value = undefined
-  componentStateStage.value = 'pending'
+  if (!id || !previous)
+    componentStateStage.value = 'pending'
   petSleeping.value = false
   petAnimation.value = undefined
 })
@@ -653,6 +657,7 @@ const { t: translateCompanion } = useI18n({ useScope: 'global' })
               v-model:sleeping="petSleeping" v-model:facing="petFacing"
               :class="['h-full w-full flex-1']"
               :pack="pet.pack"
+              class-relay
               random-when-idle
               :interaction-active="petInteractionActive"
               :speaking="petSpeech.speaking.value"
@@ -682,6 +687,12 @@ const { t: translateCompanion } = useI18n({ useScope: 'global' })
               <ContextMenuItem :class="['cursor-pointer rounded-lg px-3 py-2 outline-none data-[highlighted]:bg-primary-100 dark:data-[highlighted]:bg-primary-900']" @select="openPetChat()">
                 {{ translateCompanion('dsh-pet.chat') }}
               </ContextMenuItem>
+              <ContextMenuItem :class="['cursor-pointer rounded-lg px-3 py-2 outline-none data-[highlighted]:bg-primary-100 dark:data-[highlighted]:bg-primary-900']" @select="blueAction({ type: 'week' })">
+                {{ translateCompanion('wow-companion.blue-posts.menu') }}
+              </ContextMenuItem>
+              <ContextMenuItem :class="['cursor-pointer rounded-lg px-3 py-2 outline-none data-[highlighted]:bg-primary-100 dark:data-[highlighted]:bg-primary-900']" @select="openSettings({ route: '/settings/wow-adventure' })">
+                {{ translateCompanion('wow-adventure.title') }}
+              </ContextMenuItem>
               <ContextMenuItem :class="['cursor-pointer rounded-lg px-3 py-2 outline-none data-[highlighted]:bg-primary-100 dark:data-[highlighted]:bg-primary-900']" @select="openSettings({ route: '/settings/wow-journal' })">
                 {{ translateCompanion('wow-companion.journal.title') }}
               </ContextMenuItem>
@@ -697,6 +708,13 @@ const { t: translateCompanion } = useI18n({ useScope: 'global' })
             {{ translateCompanion('dsh-pet.settings') }}
           </button>
         </div>
+        <WowAdventureBubble
+          v-if="currentPetPlayer && stageMounted"
+          :state="currentPetPlayer"
+          :quiet="() => !currentPetPlayer || wowCompanion.adventureQuiet(currentPetPlayer.game)"
+          :occupied="!!(equipmentPrompt || chatterCaption || speechCaption || isLoading || petSleeping)"
+          @open="openSettings({ route: `/settings/wow-adventure?game=${currentPetPlayer?.game}` })"
+        />
         <SpeechCaptionBubble
           :text="equipmentPrompt?.text ?? (chatterCaption || speechCaption)"
         />

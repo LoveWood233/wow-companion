@@ -183,7 +183,17 @@ describe('wow-companion-card store', () => {
     expect(visionStore.activeModel).toBe('auto')
   })
 
-  it('preserves ambiguous old default speech settings', async () => {
+  it('uses the localized companion identity only for a new default card', async () => {
+    const cardStore = useWowCompanionCardStore()
+    await cardStore.initialize()
+
+    expect(cardStore.cards.get('default')).toMatchObject({
+      name: 'companion-ui.app.name',
+      description: 'base.prompt.prefix',
+    })
+  })
+
+  it('preserves the saved default identity and ambiguous old speech settings', async () => {
     const cardStore = useWowCompanionCardStore()
     cardStore.cards.set('default', {
       name: 'ReLU',
@@ -203,6 +213,10 @@ describe('wow-companion-card store', () => {
     })
 
     await cardStore.initialize()
+    expect(cardStore.activeCard).toMatchObject({
+      name: 'ReLU',
+      description: 'Built-in card from before provider defaults loaded.',
+    })
 
     expect(cardStore.activeCard?.extensions.wowCompanion.modules.speech).toMatchObject({
       provider: 'speech-noop',
@@ -1014,7 +1028,7 @@ describe('wow-companion-card store', () => {
 
     expect(cardStore.cards.has(cardId)).toBe(false)
     expect(cardStore.activeCardId).toBe('default')
-    expect(cardStore.activeCard?.name).toBe('ReLU')
+    expect(cardStore.activeCard?.name).toBe('companion-ui.app.name')
   })
 
   it('keeps the built-in fallback card when deletion is requested directly', async () => {
@@ -1048,7 +1062,7 @@ describe('wow-companion-card store', () => {
     await cardStore.initialize()
 
     expect(cardStore.activeCardId).toBe('default')
-    expect(cardStore.activeCard?.name).toBe('ReLU')
+    expect(cardStore.activeCard?.name).toBe('companion-ui.app.name')
   })
 
   describe('applySynchronizedCards', () => {
@@ -1179,7 +1193,7 @@ describe('wow-companion-card store', () => {
         const { rejected } = cardStore.applySynchronizedCards({ ...noChanges, upserts: { default: { '/systemPrompt': 'Be kind' } } })
 
         expect(rejected).toEqual([])
-        expect(cardStore.cards.get('default')).toMatchObject({ name: 'ReLU', description: builtInDescription, systemPrompt: 'Be kind' })
+        expect(cardStore.cards.get('default')).toMatchObject({ name: 'companion-ui.app.name', description: builtInDescription, systemPrompt: 'Be kind' })
       })
 
       // Every device ships the preset Avatar Model. Its reference is built-in content, not an edit.

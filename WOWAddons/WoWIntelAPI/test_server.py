@@ -1,11 +1,11 @@
 import json
 import threading
 import unittest
-from http.server import ThreadingHTTPServer
+from datetime import datetime, timezone
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
-from server import (APIError, Cache, IntelService, allowed_url, make_handler,
+from server import (APIError, Cache, IntelHTTPServer, IntelService, allowed_url, make_handler,
                     normalize_date, parse_article, parse_catalog, parse_news)
 
 
@@ -39,6 +39,10 @@ class SourceTests(unittest.TestCase):
             parse_catalog("<html>Access denied</html>")
         with self.assertRaises(APIError):
             parse_article("<html>Please sign in</html>")
+        for schema in ({"@type": None}, {"@type": "Article", "headline": {}}):
+            with self.assertRaises(APIError) as result:
+                parse_article(f'<script type="application/ld+json">{json.dumps(schema)}</script>')
+            self.assertEqual(result.exception.status, 502)
 
     def test_retail_news_only_and_scripts_removed(self):
         xml = '''<rss><channel>
@@ -112,12 +116,56 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(service.dispatch("/api/v1/news", {})["items"], [])
         self.assertEqual(service.dispatch("/api/v1/guides", {"topic": ["副本"]})["items"], [])
 
+    def test_invalid_patch_rejected_before_download(self):
+        service = IntelService(Cache(lambda url: self.fail(f"unexpected fetch: {url}")))
+        with self.assertRaises(APIError) as result:
+            service.dispatch("/api/v1/guides", {"topic": ["raid"], "patch": ["invalid"]})
+        self.assertEqual(result.exception.status, 400)
+
+    def test_catalog_with_unusable_rows_is_a_source_error(self):
+        service = IntelService(Cache(lambda url: 'new Listview({"data":[null,12,{"url":42}]});'))
+        with self.assertRaises(APIError) as result:
+            service.dispatch("/api/v1/guides", {"topic": ["raid"]})
+        self.assertEqual(result.exception.status, 502)
+
+    def test_list_and_detail_queries(self):
+        base = "https://www.wowhead.com"
+        guide = base + "/guide/classes/mage/frost/bis-gear"
+        catalog = 'new Listview({"data":' + json.dumps([
+            {"title": "Frost gear", "url": guide, "patch": 120105},
+            {"title": "Talents", "url": guide.replace("bis-gear", "talent-build"), "patch": 120100},
+        ]) + '});'
+        sources = {
+            base + "/guides/classes/mage/frost": catalog,
+            base + "/guides/dungeons": catalog,
+            base + "/guides/raids": catalog,
+            guide: '<script type="application/ld+json">{"@type":"Article","headline":"Frost gear"}</script>',
+            base + "/news/rss/all": f"""<rss><channel>
+            <item><title>Loot news</title><link>{base}/news=1/live</link><category>Live</category>
+            <pubDate>{datetime.now(timezone.utc).isoformat()}</pubDate></item></channel></rss>""",
+        }
+        service = IntelService(Cache(sources.__getitem__))
+        news = service.dispatch("/api/v1/news", {"topic": ["装备"], "q": ["loot"]})
+        self.assertEqual(news["items"][0]["title"], "Loot news")
+        for topic, expected in (("副本", "dungeon"), ("团本", "raid")):
+            result = service.dispatch("/api/v1/guides", {"topic": [topic], "q": ["frost"], "limit": ["1"]})
+            self.assertEqual([item["topic"] for item in result["items"]], [expected])
+        params = {"class": ["法师"], "spec": ["frost"], "topic": ["装备"], "patch": ["120105"]}
+        result = service.dispatch("/api/v1/guides", params)
+        self.assertEqual([item["url"] for item in result["items"]], [guide])
+        detail = service.dispatch("/api/v1/guide", {"url": [result["items"][0]["url"]]})
+        self.assertEqual(detail["item"]["title"], "Frost gear")
+
     def test_http_status_and_json_encoding(self):
-        httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.service))
+        httpd = IntelHTTPServer(("127.0.0.1", 0), make_handler(self.service))
         worker = threading.Thread(target=httpd.serve_forever, daemon=True)
         worker.start()
         base = f"http://127.0.0.1:{httpd.server_port}"
         try:
+            with urlopen(base + "/health") as response:
+                self.assertEqual(json.load(response)["status"], "ok")
+            with urlopen(base + "/api/v1/sources") as response:
+                self.assertEqual(json.load(response)["items"][0]["name"], "Wowhead")
             with urlopen(base + "/api/v1/specs") as response:
                 result = json.load(response)
                 self.assertEqual(len(result["items"]), 13)
@@ -132,6 +180,13 @@ class RoutingTests(unittest.TestCase):
             httpd.shutdown()
             httpd.server_close()
             worker.join()
+
+    def test_second_listener_rejects_occupied_port(self):
+        handler = make_handler(self.service)
+        with IntelHTTPServer(("127.0.0.1", 0), handler) as first:
+            with self.assertRaises(OSError):
+                with IntelHTTPServer(first.server_address, handler):
+                    pass
 
 
 if __name__ == "__main__":

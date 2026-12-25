@@ -1,4 +1,4 @@
-# Start contributing to [Project wow-companion](https://github.com/moeru-ai/airi)
+# Start contributing to [Project wow-companion](https://github.com/LoveWood233/wow-companion)
 
 Hello! Thank you for your interest in contributing to this project. This guide will help you get started.
 
@@ -60,7 +60,7 @@ After you clone the repository, install these versions with mise.
 If the `upstream` remote is not configured, add the Project wow-companion repository before you fetch changes:
 
 ```shell
-git remote add upstream https://github.com/moeru-ai/airi.git
+git remote add upstream https://github.com/LoveWood233/wow-companion.git
 ```
 
 Fetch upstream changes and rebase your local `main` branch:
@@ -80,7 +80,7 @@ git rebase main
 
 ## Fork this project
 
-Click on the **Fork** button on the top right corner of the [moeru-ai/wow-companion](https://github.com/moeru-ai/airi) page.
+Click on the **Fork** button on the top right corner of the [LoveWood233/wow-companion](https://github.com/LoveWood233/wow-companion) page.
 
 ## Clone
 
@@ -166,7 +166,7 @@ pnpm dev:tamagotchi
 >
 > Remove this step after `electron-vite` supports the lazy download.
 
-### Stage Web (Browser version for [wow-companion.moeru.ai](https://airi.moeru.ai))
+### Stage Web
 
 ```shell
 pnpm dev
@@ -182,11 +182,11 @@ pnpm dev
 
 ### UI Storyboard
 
-Browse the live UI component storyboard at [wow-companion.moeru.ai/ui](https://airi.moeru.ai/ui/).
+Run the UI component stories locally.
 
 ### Documentation site
 
-The documentation site lives in [moeru-ai/wow-companion-docs](https://github.com/moeru-ai/airi-docs), see its README for development.
+See the [project guide](../../README.md).
 
 ### Telegram bot integration
 
@@ -325,7 +325,7 @@ You should be able to browse the branch on your fork repository.
 
 ## Creating Pull Request
 
-Navigate to [moeru-ai/wow-companion](https://github.com/moeru-ai/airi) page, click on the **Pull requests** tab, and click on the **New pull request** button, click on the **Compare across forks** link, and select your fork repository.
+Navigate to [LoveWood233/wow-companion](https://github.com/LoveWood233/wow-companion) page, click on the **Pull requests** tab, and click on the **New pull request** button, click on the **Compare across forks** link, and select your fork repository.
 
 Review the changes, and click on the **Create pull request** button.
 

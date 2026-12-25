@@ -227,6 +227,8 @@ class EquipmentSwapBoundaryTests(unittest.TestCase):
         window = GameWindow(1, 1, 1, (0, 0, 800, 600))
         windows.discover.return_value = [window]
         windows.inspect.return_value = window
+        windows.monitor_size.return_value = None
+        windows.occluded.return_value = False
         with patch("capture.ScreenCapture", return_value=capture), patch("window.WindowsGameWindows", return_value=windows):
             capture_loop(state, stop)
         result = state.view()

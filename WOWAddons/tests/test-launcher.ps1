@@ -5,11 +5,9 @@ $fixtureRoot = Join-Path ([IO.Path]::GetTempPath()) ('wow-companion-launcher-' +
 $launcherRoot = Join-Path $fixtureRoot 'WOWAddons'
 $sourceRoot = Join-Path $fixtureRoot 'wow-companion'
 $appRoot = Join-Path $sourceRoot 'apps\stage-tamagotchi'
-$packagedExe = Join-Path $appRoot 'dist-portable-2.29.3\win-unpacked\wow-companion.exe'
+$packagedExe = Join-Path $appRoot 'dist-portable-2.30.7\win-unpacked\wow-companion.exe'
 $electronExe = Join-Path $appRoot 'node_modules\electron\dist\electron.exe'
 $defaultProfile = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.wow-companion'
-$oldProfile = Join-Path ([Environment]::GetFolderPath('ApplicationData')) '@proj-airi\stage-tamagotchi'
-$oldHomeProfile = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.airi-wow-companion'
 $explicitProfile = Join-Path $fixtureRoot 'explicit-profile'
 $environmentProfile = Join-Path $fixtureRoot 'environment-profile'
 foreach ($directory in @($launcherRoot, (Join-Path $launcherRoot 'WoWCompanionBridge'), (Join-Path $sourceRoot 'node_modules'), (Join-Path $appRoot 'out\main'), (Split-Path $electronExe -Parent))) {
@@ -36,9 +34,8 @@ function Test-Path {
     if ($LiteralPath -eq $packagedExe) { return $global:packagedExists }
     if ($LiteralPath -eq (Join-Path $sourceRoot 'node_modules')) { return $global:dependenciesExist }
     if ($LiteralPath -eq (Join-Path $appRoot 'out\main\index.js')) { return $global:buildExists }
-    if ($LiteralPath.StartsWith($defaultProfile + '\') -or $LiteralPath.StartsWith($oldProfile + '\') -or $LiteralPath.StartsWith($oldHomeProfile + '\')) {
-        $global:profileProbes++
-        return ($LiteralPath.StartsWith($oldProfile + '\') -or $LiteralPath.StartsWith($oldHomeProfile + '\')) -and $global:oldProfileExists
+    if (-not [IO.Path]::GetFullPath($LiteralPath).StartsWith($fixtureRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'No external profile may be probed during launch'
     }
     Microsoft.PowerShell.Management\Test-Path -LiteralPath $LiteralPath -PathType $PathType
 }
@@ -63,14 +60,15 @@ function Start-Process {
 function Assert-True($Value, [string]$Message) {
     if (-not $Value) { throw $Message }
 }
+$script:scenarios = 0
 function Reset-Fixture {
+    $script:scenarios++
     $global:launch = $null
     $global:launchFails = $false
     $global:processExit = 0
     $global:processWindowTitle = ''
     $global:exitsEarly = $false
     $global:commandLookups = 0
-    $global:profileProbes = 0
     $global:directoryRequests = @()
     $global:pnpmArguments = @()
     $global:pnpmProfile = $null
@@ -80,7 +78,6 @@ function Reset-Fixture {
     $global:packagedExists = $true
     $global:dependenciesExist = $true
     $global:buildExists = $true
-    $global:oldProfileExists = $false
     $env:APP_USER_DATA_PATH = $environmentProfile
     $env:ELECTRON_RUN_AS_NODE = 'parent-node-value'
 }
@@ -122,15 +119,17 @@ try {
     Reset-Fixture
     & $script -BridgeOnly -Game forever | Out-Null
     Assert-True ($global:bridgeGame -eq 'forever' -and $global:bridgeProfile -eq $environmentProfile) 'Bridge-only must pass the selected game'
-    Assert-True ($global:profileProbes -eq 0 -and $global:directoryRequests.Count -eq 0 -and $null -eq $global:launch) 'Bridge-only must not inspect a profile or launch the desktop'
+    Assert-True ($global:directoryRequests.Count -eq 0 -and $null -eq $global:launch) 'Bridge-only must not inspect a profile or launch the desktop'
 
     Reset-Fixture
-    $env:APP_USER_DATA_PATH = $null
-    $global:oldProfileExists = $true
-    try { & $script -CompanionPath $sourceRoot | Out-Null; throw 'Expected migration protection' }
-    catch { Assert-True ($_.Exception.Message -like 'Existing * data was found at *') 'An unmigrated profile must produce migration guidance'
-    }
-    Assert-True ($null -eq $global:launch -and $global:directoryRequests.Count -eq 0) 'Migration protection must run before creating a profile'
+    & $script -BridgeOnly | Out-Null
+    Assert-True ($global:bridgeGame -eq 'retail' -and $null -eq $global:launch) 'The default bridge must use retail without opening the desktop'
+
+    Reset-Fixture
+    $env:APP_USER_DATA_PATH = '   '
+    & $script -CompanionPath $sourceRoot | Out-Null
+    Assert-True ($global:launch.Profile -eq $defaultProfile -and $global:directoryRequests[0] -eq $defaultProfile) 'A blank override must open only the default profile'
+    Assert-True ($env:APP_USER_DATA_PATH -eq '   ') 'The parent override must remain unchanged'
 
     Reset-Fixture
     $global:launchFails = $true
@@ -163,6 +162,14 @@ try {
 
     Reset-Fixture
     $global:packagedExists = $false
+    $global:buildExists = $false
+    $global:pnpmExit = 5
+    try { & $script -CompanionPath $sourceRoot | Out-Null; throw 'Expected a build failure' }
+    catch { Assert-True ($_.Exception.Message.Contains('build failed')) 'A failed build must report the problem' }
+    Assert-True ($null -eq $global:launch) 'An incomplete build must never launch Electron'
+
+    Reset-Fixture
+    $global:packagedExists = $false
     $global:dependenciesExist = $false
     try { & $script -CompanionPath $sourceRoot | Out-Null; throw 'Expected missing dependencies' }
     catch { Assert-True ($_.Exception.Message.Contains('dependencies are missing')) 'Missing source dependencies must explain setup' }
@@ -173,10 +180,13 @@ try {
     [Management.Automation.Language.Parser]::ParseFile($script, [ref]$tokens, [ref]$parseErrors) | Out-Null
     Assert-True ($parseErrors.Count -eq 0) 'PowerShell launcher must parse'
     Assert-True ((Get-Location).Path -eq $initialDirectory) 'Launcher must restore the working directory'
-    Write-Output 'PASS: 14 isolated launcher scenarios. No desktop, bridge, private profile or model was opened.'
+    Write-Output "PASS: $script:scenarios isolated launcher scenarios. No desktop, bridge, private profile or model was opened."
 }
 finally {
     $env:APP_USER_DATA_PATH = $initialProfile
     $env:ELECTRON_RUN_AS_NODE = $initialNode
     if ((Get-Location).Path -ne $initialDirectory) { Set-Location -LiteralPath $initialDirectory }
+    if ((Resolve-Path -LiteralPath $fixtureRoot).Path -eq $fixtureRoot) {
+        Remove-Item -LiteralPath $fixtureRoot -Recurse -Force
+    }
 }

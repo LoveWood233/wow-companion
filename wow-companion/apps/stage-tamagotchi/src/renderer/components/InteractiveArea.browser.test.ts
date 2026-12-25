@@ -78,6 +78,7 @@ async function renderArea(component: Component = InteractiveArea, options: { pro
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: { template: '<div />' } },
+      { path: '/settings', component: { template: '<div />' } },
       { path: '/settings/providers', component: { template: '<div />' } },
     ],
   })
@@ -94,7 +95,11 @@ async function renderArea(component: Component = InteractiveArea, options: { pro
   const screen = await render(component, {
     container,
     baseElement: document.body,
-    global: { plugins: [pinia, PiniaColada, createTestI18n(), router] },
+    global: {
+      plugins: [pinia, PiniaColada, createTestI18n(), router],
+      // Vue's transition stub inserts a wrapper that changes the height of the chat viewport.
+      stubs: { transition: false },
+    },
   })
   onTestFinished(() => screen.unmount())
   await expect.element(screen.getByRole('textbox')).toBeVisible()

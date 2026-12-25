@@ -280,8 +280,31 @@ end}
                 events = engine.view()["events"]
                 self.assertEqual([event["healthPercent"] for event in events if event["type"] == "low_health"], [19])
                 self.assertEqual([event["quantity"] for event in events if event["type"] == "loot"], [3])
+                self.assertEqual([event["lootCategory"] for event in events if event["type"] == "loot"], ["material"])
                 self.assertEqual(sum(event["type"] == "death" for event in events), 1)
-                self.assertTrue(all(frame.get("kind") for frame in frames[later:]))
+                refreshed = [frame for frame in frames[later:] if not frame.get("kind")]
+                self.assertTrue(refreshed)
+                # A fresh bridge starts after the login burst. Replay the real decoded carrier in order.
+                late = CompanionState(game=game, wall_clock=lambda: 1700000000 + g.Clock)
+                messages = iter(frames[later:])
+                for message in messages:
+                    late.ingest(message)
+                    if late.view()["status"] == "live":
+                        break
+                self.assertEqual(late.view()["snapshot"]["level"], 32)
+                self.assertEqual(late.view()["snapshot"]["copper"], 103500)
+                self.assertFalse(late.view().get("needsProfile", False))
+                self.assertEqual([e["type"] for e in late.view()["events"]], ["connected"])
+                for message in messages:
+                    late.ingest(message)
+                recovered = late.view()
+                self.assertEqual(recovered["snapshot"]["loginId"], baseline["snapshot"]["loginId"])
+                self.assertEqual(recovered["snapshot"]["combatEnds"], baseline["snapshot"]["combatEnds"])
+                self.assertEqual(recovered["inventory"], baseline["inventory"])
+                self.assertTrue(all(frame["tick"] % 12 == 0 for frame in refreshed))
+                self.assertTrue(all((frame["level"], frame["copper"]) == (32, 103500) for frame in refreshed))
+                self.assertEqual(sum(event["type"] == "connected" for event in events), 1)
+                self.assertNotIn("level_up", [event["type"] for event in events])
                 early = engine.view()
                 self.assertEqual(early["archive"]["progress"]["id"], baseline["archive"]["progress"]["id"])
                 self.assertEqual(early["inventory"]["id"], baseline["inventory"]["id"])

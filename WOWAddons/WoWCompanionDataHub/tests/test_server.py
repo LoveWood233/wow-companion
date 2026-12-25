@@ -42,6 +42,7 @@ class ServerTests(unittest.TestCase):
         (self.web / "index.html").write_text("<!doctype html><title>统计测试</title>", encoding="utf-8")
         (self.web / "dashboard.js").write_text("console.log('test');", encoding="utf-8")
         (self.web / "dashboard.css").write_text("body{color:black}", encoding="utf-8")
+        (self.web / "favicon.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding="utf-8")
         self.now = 1793750400.0
         self.key = "test-administrator-" + "x" * 48
         self.database = self.root / "statistics.sqlite"
@@ -95,6 +96,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.request("/")[0], 200)
         self.assertEqual(self.request("/dashboard.js")[0], 200)
         self.assertEqual(self.request("/dashboard.css")[0], 200)
+        self.assertEqual(self.request("/favicon.svg")[2]["Content-Type"], "image/svg+xml")
         for path in ("/server.py", "/.env", "/secrets/admin-key.txt", "/../store.py", "/%2e%2e/store.py"):
             self.assertEqual(self.request(path)[0], 404)
 

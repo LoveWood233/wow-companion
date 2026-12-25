@@ -61,6 +61,20 @@ describe('authentication request ownership', () => {
     await result
   }
 
+  it('keeps the session and permits another balance request after an offline sign-in refresh', async () => {
+    const store = useAuthStore()
+    const warn = vi.spyOn(console, 'warn')
+    vi.mocked(globalThis.fetch).mockRejectedValueOnce(new TypeError('Offline'))
+
+    store.$patch(identity('alice'))
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('Credit refresh failed', 'Offline'))
+    expect(store.isAuthenticated).toBe(true)
+
+    vi.mocked(globalThis.fetch).mockResolvedValueOnce(Response.json({ flux: 13 }))
+    await store.updateCredits()
+    expect(store.credits).toBe(13)
+  })
+
   it('publishes a follower login request on the leader before it can be consumed', async () => {
     vi.stubEnv('RUNTIME_ENVIRONMENT', 'electron')
     const namespace = `auth-login-request-${crypto.randomUUID()}`

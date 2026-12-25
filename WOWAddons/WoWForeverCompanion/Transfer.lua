@@ -11,6 +11,11 @@ local loot, lootID = {}, 0
 local offer, offerOpportunity = nil, 0
 local gear, gearPart, gearReplay = nil, 0, false
 local inventory, inventoryPart = nil, 0
+local macroState, macroOpportunity
+local function CurrentOwner(record)
+    return macroState and macroState.lowFrequency and macroState.online
+        and record.session == macroState.session and record.guid == macroState.guid
+end
 local quests, questPart, snapshotOpportunity = nil, 0, 0
 local talents, talentPart, snapshotCursor = nil, 0, 0
 local replayCursor = 0
@@ -88,7 +93,8 @@ function Transfer.SetInventory(record)
     if not record then inventory, inventoryPart = nil, 0; return true end
     local frames = Transfer.EncodeInventory(record)
     if not frames then dropped = dropped + 1; return false end
-    inventory, inventoryPart = { frames = frames, fresh = true, passes = 2 }, 0
+    inventory, inventoryPart = { frames = frames, fresh = true, passes = 2,
+        session = record.session, guid = record.guid }, 0
     return true
 end
 
@@ -98,8 +104,9 @@ local function NextInventory()
     inventoryPart = inventoryPart % #inventory.frames + 1
     heldFrame = inventory.frames[inventoryPart]
     if inventoryPart == #inventory.frames then
-        inventory.passes, inventory.fresh = inventory.passes - 1, false
-        if inventory.passes == 0 then inventory, inventoryPart = nil, 0 end
+        inventory.passes, inventory.fresh = math.max(0, inventory.passes - 1), false
+        if CurrentOwner(inventory) then inventory.replayAt = GetTime() + 12
+        elseif inventory.passes == 0 then inventory, inventoryPart = nil, 0 end
     end
 end
 
@@ -691,20 +698,24 @@ local function HasArchive(pass)
     return false
 end
 
-local function AdvanceArchive(pass)
+local function AdvanceArchive(pass, now)
     for _ = 1, #archiveSections do
         archiveCursor = archiveCursor % #archiveSections + 1
         local section = archiveSections[archiveCursor]
         local record = archive[section]
-        if record and record.passes == pass then
+        if record and ((pass > 0 and record.passes == pass)
+            or (pass == 0 and record.replayAt and record.replayAt <= now and CurrentOwner(record))) then
             record.part = record.part + 1
             local raw = record.body:sub((record.part - 1) * 240 + 1, record.part * 240)
             local data = {v = 1, kind = "archive", s = record.session, g = record.guid,
                 id = record.id, p = record.part, n = record.count, d = Transfer.Base64(raw)}
             heldFrame = Protocol.Frame(FieldsJSON(data, {"v", "kind", "s", "g", "id", "p", "n", "d"}))
             if record.part == record.count then
-                record.part, record.passes = 0, record.passes - 1
-                if record.next or record.passes == 0 then archive[section] = record.next end
+                record.part, record.passes = 0, math.max(0, record.passes - 1)
+                if record.next then archive[section] = record.next
+                elseif CurrentOwner(record) and (section == "schedule" or section == "progress") then
+                    record.replayAt = GetTime() + 12
+                elseif record.passes == 0 then archive[section] = nil end
             end
             return
         end
@@ -720,9 +731,12 @@ function Transfer.AddLoot(record)
     lootID = lootID + 1
     local name = Protocol.UTF8Prefix(record.name, 96)
     if not PlainName(name) then name = nil end
+    local category = record.category
+    if record.source == "bag_added" then category = "equipment" end
+    if category ~= "equipment" and category ~= "material" and category ~= "quest" then category = "other" end
     local payload = FieldsJSON({ v = 1, kind = "loot", s = record.session, g = record.guid,
-        id = lootID, item = record.itemID, name = name, n = record.quantity },
-        { "v", "kind", "s", "g", "id", "item", "name", "n" })
+        id = lootID, item = record.itemID, name = name, n = record.quantity, category = category },
+        { "v", "kind", "s", "g", "id", "item", "name", "n", "category" })
     loot[#loot + 1] = { frame = Protocol.Frame(payload), passes = 2, expires = (GetTime() or 0) + 120 }
     return true
 end
@@ -752,7 +766,16 @@ function Transfer.SetOffer(result)
     if previous and heldFrame == previous then heldFrame = frame end
 end
 
-local macroState, macroOpportunity
+-- Late receivers can recover immutable observations without a new scan, ID or timestamp.
+-- Only use previously spare data slots, alternating bags with the two small archive sections.
+local bagsFirst = true
+local function ReplayForLateReceiver(now)
+    local bags = inventory and inventory.replayAt and CurrentOwner(inventory) and inventory.replayAt <= now
+    if not (bags and bagsFirst) then AdvanceArchive(0, now) end
+    if heldFrame then bagsFirst = true
+    elseif bags then NextInventory(); bagsFirst = false end
+end
+
 function Transfer.SetMacroState(state) macroState, macroOpportunity = state, 0 end
 
 function Transfer.LifeFrame()
@@ -849,7 +872,7 @@ function Transfer.Advance()
     -- opportunities are halved. Fresh loadouts and short-lived weapon snapshots finish at full rate.
     if not freshComparison and not freshEquipment and not (gear and gear.fresh) and not (weaponSkills and weaponSkills.fresh) then
         backgroundOpportunity = backgroundOpportunity + 1
-        if backgroundOpportunity % 2 == 0 then return end
+        if backgroundOpportunity % 2 == 0 then ReplayForLateReceiver(now); return end
     end
     -- Fresh observations rotate fairly. A quarter of these opportunities can replay cold caches
     -- so late receivers recover missed parts even while another observation keeps changing.
@@ -883,7 +906,7 @@ function Transfer.Advance()
             return
         elseif #pending == 0 and snapshotOpportunity % 4 == 1 then
             if #storageOrder > 0 then pending[#pending + 1] = NextStorage end
-            if inventory then pending[#pending + 1] = NextInventory end
+            if inventory and inventory.passes > 0 then pending[#pending + 1] = NextInventory end
             if quests then pending[#pending + 1] = NextQuests end
             if talents then pending[#pending + 1] = NextTalents end
             if weaponSkills then pending[#pending + 1] = NextWeaponSkills end
@@ -934,7 +957,14 @@ function Transfer.Advance()
     if currentPart >= #current.frames then current.fresh = false; current, currentPart = nil, 0; comparisonReplay=true end
 end
 
-function Transfer.Current(stateFrame) return (not macroState or macroState.online ~= false) and heldFrame or stateFrame end
+function Transfer.Current(stateFrame, refreshFrame)
+    if macroState and macroState.online == false then return stateFrame end
+    if heldFrame then return heldFrame end
+    -- Only one of the two state slots per second can carry a profile.
+    -- The other slot still carries activity, even during continuous combat.
+    if refreshFrame and not equipmentPhase and macroOpportunity % 2 == 1 then return refreshFrame end
+    return stateFrame
+end
 
 function Transfer.Status()
     return string.format(L("装备传输：缓存 %d/6 · 比较 %d/6 · 换装结果 %d/10 · 全身装备 %s · 过载/编码跳过 %d · 状态与数据每0.25秒交替"), #records, #comparisons, #swaps, gear and (gearPart .. "/" .. #gear.frames) or L("无"), dropped)

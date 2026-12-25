@@ -30,7 +30,6 @@ import devIcon from '../../resources/icon-dev.png?asset'
 import { openDebugger, setupDebugger } from './app/debugger'
 import { nullFileLoggerHandle, setupFileLogger } from './app/file-logger'
 import { resolveIsWayland } from './app/ozone'
-import { assertProfileMigrationComplete } from './app/profile-migration'
 import { installSingleInstanceGuard } from './app/single-instance'
 import { createArtistryConfig } from './configs/artistry'
 import { createGlobalAppConfig } from './configs/global'
@@ -85,6 +84,7 @@ import { moveFullscreen } from './windows/shared/fullscreen'
 import { setupSpotlightWindowManager } from './windows/spotlight'
 import { setupWidgetsWindowManager } from './windows/widgets'
 import { setupWorkspaceWindowManager } from './windows/workspace'
+import { setupBluePosts } from './windows/wow-blue-posts'
 
 // TODO: once we refactored eventa to support window-namespaced contexts,
 // we can remove the setMaxListeners call below since eventa will be able to dispatch and
@@ -110,7 +110,6 @@ const log = useLogg('main').useGlobalConfig()
 
 // Keep the selected profile independent of the display name, including launcher overrides.
 const appUserDataPath = env.APP_USER_DATA_PATH?.trim() || join(app.getPath('home'), '.wow-companion')
-assertProfileMigrationComplete(appUserDataPath, app.getPath('home'), app.getPath('appData'))
 mkdirSync(appUserDataPath, { recursive: true })
 app.setPath('userData', appUserDataPath)
 app.setPath('sessionData', appUserDataPath)
@@ -322,6 +321,7 @@ app.whenReady().then(async () => {
     }),
   })
 
+  let openBluePosts: (() => void) | undefined
   const i18n = injeca.provide('libs:i18n', {
     dependsOn: { appConfig },
     // Translated locales hold only the strings that are translated, so a missing
@@ -338,7 +338,7 @@ app.whenReady().then(async () => {
       void app.whenReady().then(() => {
         const stopMenu = effect(() => {
           readLocale()
-          Menu.setApplicationMenu(Menu.buildFromTemplate(applicationMenuTemplate(instance)))
+          Menu.setApplicationMenu(Menu.buildFromTemplate(applicationMenuTemplate(instance, () => openBluePosts?.())))
         })
         onAppBeforeQuit(stopMenu)
       })
@@ -537,8 +537,17 @@ app.whenReady().then(async () => {
     build: async ({ dependsOn }) => setupCaptionWindowManager(dependsOn),
   })
 
+  const bluePosts = injeca.provide('windows:wow-blue-posts', {
+    dependsOn: { mainWindow, serverChannel, i18n },
+    build: ({ dependsOn }) => {
+      const manager = setupBluePosts(dependsOn)
+      openBluePosts = manager.openWeek
+      return manager
+    },
+  })
+
   const tray = injeca.provide('app:tray', {
-    dependsOn: { mainWindow, settingsWindow, captionWindow, widgetsWindow: widgetsManager, serverChannel, beatSyncBgWindow: beatSync, aboutWindow, inlayWindow, i18n, appConfig },
+    dependsOn: { mainWindow, settingsWindow, captionWindow, widgetsWindow: widgetsManager, serverChannel, beatSyncBgWindow: beatSync, aboutWindow, inlayWindow, i18n, appConfig, bluePosts },
     build: async ({ dependsOn }) => setupTray(dependsOn),
   })
 
@@ -595,7 +604,11 @@ app.whenReady().then(async () => {
   // Default open or close DevTools by F12 in development
   // and ignore CommandOrControl + R in production.
   // see https://github.com/alex8088/electron-toolkit/tree/master/packages/utils
-  app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
+  app.on('browser-window-created', (_, window) => {
+    // Window services each release their own IPC handlers on close. The main window has 22 such listeners.
+    window.setMaxListeners(32)
+    optimizer.watchWindowShortcuts(window)
+  })
 }).catch((err) => {
   log.withError(err).error('Error during app initialization')
 })

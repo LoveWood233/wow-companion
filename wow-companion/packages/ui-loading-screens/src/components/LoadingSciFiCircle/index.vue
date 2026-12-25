@@ -89,7 +89,7 @@ const projectWowCompanionAsciiArt = computed(() => {
 
 const projectWowCompanionMetadata = `
 Project wow-companion team from Moeru AI (https://moeru.ai) and other contributors
-Open sourced on https://github.com/moeru-ai/airi
+Open sourced on https://github.com/LoveWood233/wow-companion
 `
 
 const bootMessages = computed<BootMessage[]>(() => [

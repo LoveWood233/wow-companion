@@ -18,7 +18,6 @@ public partial class Main : Node
     private ChatWindowManager? _chat;
     private WidgetWindowManager? _widgets;
     private SpotlightHost? _spotlight;
-    private NoticeWindowManager? _notice;
     private DeveloperToolsService? _developerTools;
     private IDisposable? _developerToolsRegistration;
     private AuthService? _auth;
@@ -123,13 +122,6 @@ public partial class Main : Node
                 _developerTools,
                 _spotlight,
                 _widgets);
-            _notice = new NoticeWindowManager(
-                _eventa.Context,
-                this,
-                GetWindow(),
-                registry,
-                rendererUrl,
-                _microphonePermissions);
         }
         catch (InvalidOperationException error)
         {
@@ -153,7 +145,6 @@ public partial class Main : Node
         _authRegistration?.Dispose();
         _displaySnapshotRegistration?.Dispose();
         _auth?.Dispose();
-        _notice?.Dispose();
         _spotlight?.Dispose();
         _widgets?.Dispose();
         _chat?.Dispose();

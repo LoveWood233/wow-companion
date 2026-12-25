@@ -5,11 +5,12 @@ import { PiniaColada } from '@pinia/colada'
 import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { createSyncedPiniaPlugin } from 'pinia-plugin-synced'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp } from 'vue'
+import { createApp, nextTick } from 'vue'
 
 import { CHARACTER_CARD_SYNC_FLAG } from '../../libs/feature-flags'
 import { useAuthStore } from '../auth'
 import { useFeatureFlagsStore } from '../feature-flags'
+import { stubModuleFetch } from './__tests__/stub-module-fetch'
 import { useWowCompanionCardStore } from './wow-companion-card'
 
 vi.mock('vue-i18n', () => ({
@@ -153,23 +154,6 @@ function cardRequestsOf(fetchCards: { mock: { calls: unknown[][] } }) {
   return fetchCards.mock.calls.filter(call => String(call[0]).includes('/character-cards'))
 }
 
-const nativeFetch = globalThis.fetch
-
-// The built-in card selects the preset Live2D model. While these tests run, a
-// background loader then compiles inline WASM (wlipsync) from a data URL. A
-// broad fetch stub answers that request with card JSON, and the compile fails
-// as an unhandled rejection. Keep WASM requests on the browser fetch, as
-// speech.browser.test.ts does.
-function stubServerFetch(fetchCards: typeof fetch) {
-  vi.stubGlobal('fetch', vi.fn<typeof fetch>((input, init) => {
-    const url = input instanceof Request ? input.url : String(input)
-    if (url.startsWith('data:application/wasm') || url.split('?')[0].endsWith('.wasm'))
-      return nativeFetch(input, init)
-
-    return fetchCards(input, init)
-  }))
-}
-
 const accountId = () => `account-${crypto.randomUUID()}`
 
 function signIn(auth: ReturnType<typeof useAuthStore>, id: string) {
@@ -186,7 +170,7 @@ describe('card synchronization across windows', () => {
   beforeEach(() => {
     localStorage.clear()
     server = createFakeCardServer()
-    stubServerFetch(server.fetchCards)
+    stubModuleFetch(server.fetchCards)
   })
 
   // ROOT CAUSE:
@@ -221,6 +205,29 @@ describe('card synchronization across windows', () => {
 
     return { leader, follower, onError }
   }
+
+  it('cancels a pending card sync when the window closes', async () => {
+    const runtime = createSyncedPiniaPlugin({ namespace: accountId(), leadership: 'leader-only' })
+    const { auth, cards, pinia } = createContext(runtime)
+    await expect.poll(() => runtime.isLeader()).toBe(true)
+    signIn(auth, accountId())
+    await nextTick()
+    await cards.synchronizeCards()
+
+    const error = vi.spyOn(console, 'error')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await cards.addCard({ name: 'Luna', version: '1.0.0' }, 'scratch')
+      await nextTick()
+      runtime.dispose()
+      disposePinia(pinia)
+      await vi.advanceTimersByTimeAsync(1600)
+      expect(error).not.toHaveBeenCalled()
+    }
+    finally {
+      vi.useRealTimers()
+    }
+  })
 
   it('sends a card that a follower added to the server', async () => {
     const { leader, follower, onError } = await createWindows()
@@ -418,11 +425,13 @@ describe('card synchronization across windows', () => {
   })
 
   it('sends nothing while cloud sync is off, the default, even for a signed-in user', async () => {
-    const { leader, onError } = await createWindows()
+    const { leader, follower, onError } = await createWindows()
     useFeatureFlagsStore(leader.pinia).setPreference(CHARACTER_CARD_SYNC_FLAG.key, false)
     signIn(leader.auth, accountId())
     await leader.cards.addCard({ name: 'Luna', version: '1.0.0' }, 'scratch')
 
+    await expect.poll(() => follower.auth.userId).toBe(leader.auth.userId)
+    await follower.cards.synchronizeCards()
     await leader.cards.synchronizeCards()
 
     expect(cardRequestsOf(server.fetchCards)).toEqual([])

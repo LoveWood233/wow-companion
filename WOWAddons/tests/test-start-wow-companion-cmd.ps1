@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $repository = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-$fixture = Join-Path ([IO.Path]::GetTempPath()) ('wow launcher cmd test ' + [guid]::NewGuid())
+$fixture = Join-Path ([IO.Path]::GetTempPath()) ('wow launcher & cmd test ' + [guid]::NewGuid())
 $launcherDirectory = Join-Path $fixture 'WOWAddons'
 [IO.Directory]::CreateDirectory($launcherDirectory) | Out-Null
 $entry = Join-Path $fixture 'Start-WoWCompanion.cmd'
@@ -25,12 +25,14 @@ try {
     $log = [IO.File]::ReadAllText($latest).Trim()
     Assert-True (($output -join "`n") -match [regex]::Escape($log)) 'A failed launch must report its log path'
     Assert-True ([IO.File]::ReadAllText($log).Contains('Fixture: argument with spaces')) 'The launcher must log output and preserve a quoted argument'
+    $firstLog = $log
 
     [IO.File]::WriteAllText($script, 'Write-Output "Fixture success"; exit 0')
     $output = & $entry
     $exitCode = $LASTEXITCODE
     Assert-True ($exitCode -eq 0 -and $output.Count -eq 0) 'A successful launch must exit silently with code zero'
     $log = [IO.File]::ReadAllText($latest).Trim()
+    Assert-True ($firstLog -ne $log) 'Two launches must write to different log files'
     Assert-True ([IO.File]::ReadAllText($log).Contains('Fixture success')) 'A successful launch must retain its diagnostic log'
 
     Remove-Item -LiteralPath $script
@@ -42,4 +44,7 @@ try {
 }
 finally {
     $env:WOW_COMPANION_NO_ERROR_DIALOG = $initialDialogSetting
+    if ((Test-Path -LiteralPath $fixture) -and (Resolve-Path -LiteralPath $fixture).Path -eq $fixture) {
+        Remove-Item -LiteralPath $fixture -Recurse -Force
+    }
 }

@@ -198,7 +198,9 @@ python -m py_compile server.py store.py setup.py backup.py
 开发者可复用已有 Playwright 环境执行测试，无需给生产服务器安装 Node.js 或 Playwright。在本目录执行（Windows PowerShell 示例，请替换路径）：
 
 ```powershell
-$env:DASHBOARD_PLAYWRIGHT_MODULES='I:\GameTools\wow-companion\node_modules'
+$env:DASHBOARD_PLAYWRIGHT_MODULES=(Resolve-Path '..\..\wow-companion\node_modules').Path
+# 若 Playwright 未安装 Chromium，可使用本机已安装的 Chrome 或 Edge。
+# $env:DASHBOARD_BROWSER_CHANNEL='chrome'  # Edge 使用 'msedge'
 node --check web/dashboard.js
 node --test tests/dashboard.browser.test.mjs
 ```

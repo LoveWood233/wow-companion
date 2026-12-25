@@ -23,6 +23,44 @@ Owner={session="1700000000-12500-123456",guid=Model.guid,online=true,loginId="ga
         for name in ('Protocol.lua', 'Transfer.lua'):
             self.load((ROOT / name).read_bytes(), ROOT.name.encode(), self.ns)
 
+    def test_refresh_preserves_a_pulse_and_all_busy_fragment_slots(self):
+        self.lua.execute(b'''NS.Transfer.SetMacroState(Owner)
+WoWCompanionMacroImport={Telemetry=function()
+ return {q=1,id="",st="idle",r="",hash=0,bytes=0,focus=false,input=false,chat=false,combat=false}
+end}''')
+        transfer = self.ns[b'Transfer']
+        for _ in range(12):
+            slots = []
+            for _ in range(4):
+                transfer[b'Advance']()
+                normal = transfer[b'Current'](b'pulse')
+                sent = transfer[b'Current'](b'pulse', b'profile')
+                if normal != b'pulse':
+                    self.assertEqual(sent, normal)
+                slots.append(sent)
+            self.assertEqual(slots.count(b'profile'), 1)
+            self.assertIn(b'pulse', slots)
+
+    def test_calendar_reports_realm_offset_across_midnight_and_only_valid_resets(self):
+        self.load((ROOT / 'Calendar.lua').read_bytes(), ROOT.name.encode(), self.ns)
+        self.lua.execute(b'''C_Calendar={
+ GetMonthInfo=function() return {year=2023,month=11} end,
+ GetNumDayEvents=function() return 0 end}
+Today={year=2023,month=11,monthDay=15,hour=6,minute=13}
+C_DateAndTime={GetSecondsUntilWeeklyReset=function() return 600 end}''')
+        def observe():
+            return self.ns[b'Calendar'][b'Collect'](self.g.Today)
+        self.assertEqual(observe()[b'nextWeeklyResetAt'], 1700000600)
+        self.assertEqual(observe()[b'serverUtcOffsetMinutes'], 480)
+        self.lua.execute(b'Today.minute=12; C_DateAndTime.GetSecondsUntilWeeklyReset=function() error("unavailable") end')
+        self.assertIsNone(observe()[b'nextWeeklyResetAt'])
+        self.assertIsNone(observe()[b'serverUtcOffsetMinutes'])
+        self.lua.execute(b'Today.monthDay=14; Today.hour=17; Today.minute=13; C_DateAndTime=nil')
+        self.assertEqual(observe()[b'serverUtcOffsetMinutes'], -300)
+        self.assertIsNone(observe()[b'nextWeeklyResetAt'])
+        self.lua.execute(b'GetServerTime=nil')
+        self.assertIsNone(observe()[b'serverUtcOffsetMinutes'])
+
     def table(self, value):
         if isinstance(value, dict):
             return self.lua.table_from({key.encode(): self.table(item) for key, item in value.items()})
@@ -67,6 +105,28 @@ function RefreshWeapons()
         assert(NS.Transfer.SetWeaponSkills(WeaponRecord))
     end
 end''')
+
+    def test_late_receiver_replays_same_inventory_and_small_archives_without_recapture(self):
+        self.lua.execute(b'''Owner.lowFrequency=true; NS.Transfer.SetMacroState(Owner)
+for _, key in ipairs({"progress","schedule","reputation"}) do
+ assert(NS.Transfer.SetArchive(Owner,key,1700000000,"{}"))
+end''')
+        self.assertEqual(self.inventory(1), 1)
+        observations = collections.defaultdict(list)
+        for _ in range(320):
+            value = self.step()
+            if value and value['kind'] in ('archive', 'inv'):
+                observations[(value['kind'], value['id'])].append(value)
+        for key in [('inv', 1), ('archive', 1), ('archive', 2)]:
+            self.assertGreaterEqual(len(observations[key]), 4, key)
+            self.assertTrue(all(part == observations[key][0] for part in observations[key]))
+        self.assertEqual(len(observations[('archive', 3)]), 2)
+        self.lua.execute(b'Owner.guid="Player-2-other"')
+        for _ in range(100):
+            self.assertIn((self.step() or {}).get('kind'), (None, 'life'))
+        self.lua.execute(b'Owner.guid=Model.guid; NS.Transfer.SetInventory(nil)')
+        for _ in range(100):
+            self.assertNotEqual((self.step() or {}).get('kind'), 'inv')
 
     def test_ordinary_fresh_background_uses_half_the_previous_data_opportunities(self):
         self.assertGreaterEqual(self.inventory(), 100)

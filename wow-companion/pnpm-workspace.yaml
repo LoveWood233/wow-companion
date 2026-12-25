@@ -60,14 +60,12 @@ catalog:
   '@alint-js/cli': ^0.6.0
   '@alint-js/plugin-js': ^0.6.0
   '@antfu/eslint-config': 8.2.0
-  '@anthropic-ai/claude-code': ^2.1.241
   '@apple/app-store-server-library': ^3.1.0
   '@arethetypeswrong/core': ^0.18.5
   '@auv-js/cli': 0.0.28
   '@auv-js/sdk': 0.0.28
   '@aws-sdk/client-s3': ^3.1135.0
   '@aws-sdk/s3-request-presigner': ^3.1135.0
-  '@ax-llm/ax': ^24.0.5
   '@better-auth/cli': ^1.4.22
   '@better-auth/drizzle-adapter': 1.6.25
   '@better-auth/oauth-provider': 1.6.25
@@ -133,8 +131,6 @@ catalog:
   '@iconify/utils': ^3.1.4
   '@intlify/core': ^11.4.9
   '@intlify/unplugin-vue-i18n': ^11.2.5
-  '@laplace.live/event-bridge-sdk': ^1.1.0
-  '@laplace.live/event-types': ^2.0.21
   '@lemonneko/crop-empty-pixels': 0.1.1
   '@mediapipe/tasks-vision': ^1.0.1
   '@modelcontextprotocol/sdk': ^1.30.0
@@ -290,7 +286,6 @@ catalog:
   culori: ^4.0.2
   d3: 7.9.0
   date-fns: ^4.4.0
-  debug: ^4.4.3
   defu: ^6.1.7
   destr: ^2.0.5
   discord.js: ^14.27.0
@@ -401,7 +396,6 @@ catalog:
   sponsors-svg: ^0.3.0
   srvx: ^0.12.7
   std-env: ^4.2.0
-  stockfish: ^18.0.8
   stripe: ^22.5.0
   superjson: ^2.2.6
   taze: ^21.1.0
@@ -478,8 +472,6 @@ catalogs:
     unspeech: ^0.1.16
 
 allowBuilds:
-  '@anthropic-ai/claude-code': true
-  '@ax-llm/ax': false
   '@discordjs/opus': true
   '@ffmpeg-installer/darwin-arm64': true
   '@ffmpeg-installer/darwin-x64': true
@@ -509,7 +501,6 @@ allowBuilds:
   sharp: true
   simple-git-hooks: false # [workaround] With `shellEmulator: true`, simple-git-hooks install may fail when no .git dir exists.
   spawn-sync: true
-  stockfish: true
   uiohook-napi: true
   utf-8-validate: true
   vue-demi: true

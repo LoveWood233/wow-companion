@@ -193,6 +193,71 @@ describe('companion memory repository', () => {
     expect(restarted.readJournal({ character: forever }).progress?.interactions).toBe(0)
   })
 
+  it('keeps progress ephemeral and rejects another character, delayed packets and simulated observations', async () => {
+    const records = [level(1, 10, 'baseline')]
+    await memory.observe(observation(1, records))
+    const goal = { kind: 'level' as const, amount: 15 }
+    const command = { operation: 'create' as const, id: 'level', title: 'Reach level 15', revision: null, target: null, goal }
+    expect(await memory.changeAgreement({ character, command })).toBe('saved')
+    const complete = { character, command: { ...command, operation: 'complete' as const, revision: 1 } }
+    expect(await memory.changeAgreement(complete)).toBe('tracking')
+    expect((await memory.readAgreements(character))[0]).toMatchObject({ progress: { current: 10, target: 15 }, canConfirm: false })
+
+    const replay = observation(2, records, { snapshot: { level: 15 } })
+    const bridge = replay.bridge!
+    for (const input of [
+      { ...replay, error: 'connection lost' },
+      { ...replay, bridge: null },
+      { ...replay, bridge: { ...bridge, source: 'demo' as const } },
+      { ...replay, bridge: { ...bridge, ageSeconds: 6 } },
+      { ...replay, bridge: { ...bridge, lastSeen: new Date(Date.now() - 5100).toISOString() } },
+      { ...replay, bridge: { ...bridge, config: { ...bridge.config, paused: true } } },
+      observation(2, records, { snapshot: { level: 15, account: 'other-account' } }),
+      observation(2, records, { snapshot: { level: 15, guid: 'other-player' } }),
+      observation(2, records, { snapshot: { level: 15, loginId: undefined, combatEnds: undefined } }),
+      { ...replay, game: 'forever' as const },
+    ]) {
+      await memory.observe(input)
+      expect((await memory.readAgreements(character))[0]?.status).toBe('active')
+    }
+    await memory.observe(observation(3, records))
+    await memory.observe(replay)
+    expect((await memory.readAgreements(character))[0]?.status).toBe('active')
+    await memory.observe(observation(4, records, { snapshot: { level: 15 } }))
+    expect((await memory.readAgreements(character))[0]).toMatchObject({ status: 'completed', revision: 2 })
+    expect(await memory.changeAgreement(complete)).toBe('stale')
+    const saved = CompanionMemoryRepository.validateBackup(JSON.parse(await memory.serializeBackup()))
+    const entry = saved.affinities?.find(item => item.character.guid === character.guid && item.character.account === character.account && item.character.game === character.game)
+    expect(entry?.agreements?.[0]?.goal).toEqual(goal)
+    expect(entry?.agreements?.[0]).not.toHaveProperty('progress')
+    expect(entry?.agreements?.[0]).not.toHaveProperty('canConfirm')
+    const restarted = new CompanionMemoryRepository(path)
+    expect((await restarted.readAgreements(character))[0]?.status).toBe('completed')
+    expect((await restarted.readAdventure(character)).reports[0]?.completed).toEqual(['Reach level 15'])
+    vi.setSystemTime(Date.now() + 7 * 86_400_000)
+    const nextWeek = await restarted.readAdventure(character)
+    expect(nextWeek.reports[0]?.completed).toEqual([])
+    expect(nextWeek.reports[1]?.completed).toEqual(['Reach level 15'])
+  })
+
+  it('allows explicit confirmation after evidence expires, including a map without claiming a witnessed visit', async () => {
+    await memory.observe(observation(1, [level(1, 10, 'baseline')]))
+    for (const values of [{ id: 'wallet', target: null, goal: { kind: 'gold' as const, amount: 10 } }, { id: 'map', target: 'Forest' }]) {
+      const command = { ...values, operation: 'create' as const, title: values.id, revision: null }
+      expect(await memory.changeAgreement({ character, command })).toBe('saved')
+    }
+    vi.setSystemTime(Date.now() + 6000)
+    for (const row of await memory.readAgreements(character)) {
+      expect(row.canConfirm).toBe(true)
+      expect(row.progress).toBeUndefined()
+      const command = { operation: 'complete' as const, title: null, target: null, revision: row.revision, id: row.id }
+      expect(await memory.changeAgreement({ character, command })).toBe('saved')
+    }
+    expect((await memory.readAgreements(character)).map(row => row.status)).toEqual(['completed', 'completed'])
+    expect((await memory.readAdventure(character)).reports[0]?.completed).toEqual(['wallet', 'map'])
+    expect(memory.read(scope).completedAgreements).toBeUndefined()
+  })
+
   it('browses each character offline and uses historical labels for an archive created before names were saved', async () => {
     const records = [level(1, 10, 'baseline')]
     await memory.observe(observation(1, records))

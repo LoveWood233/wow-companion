@@ -1137,7 +1137,7 @@ pages:
             unsupported_voice_warning_title: サポートされている音声がありません
             unsupported_voice_warning_content: >-
               別のモデルまたはプロバイダーを試してください。このモデルのすべての音声をできるだけ早くサポートできるように取り組んでいます。
-              緊急に必要な場合は、GitHubの https://github.com/LoveWood233/wow-airi-companion/issues
+              緊急に必要な場合は、GitHubの https://github.com/LoveWood233/wow-companion/issues
               でお知らせください。
             show_less: 表示を減らす
             show_more: もっと表示
@@ -1730,7 +1730,7 @@ pages:
                     label: Ollama の追加設定が必要です
                     content: >-
                       Ollamaへの接続確認に失敗しました。OllamaアプリまたはCLIサーバーの起動時に、環境変数<code>OLLAMA_HOST</code>を明示的に設定してください。詳しくは<a
-                      href="https://airi.moeru.ai/docs/en/docs/manual/integrations/providers/chat/ollama">Ollama連携ガイド</a>をご覧ください。
+                      href="https://docs.ollama.com/faq">Ollama連携ガイド</a>をご覧ください。
     common:
       continueAnyway: 続行する
       goToModelSelection: モデルを選択 →

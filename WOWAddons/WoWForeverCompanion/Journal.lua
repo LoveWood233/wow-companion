@@ -3,7 +3,7 @@ local Journal = {}
 ns.Journal = Journal
 
 local Public = ns.Protocol.Public
-local owner, database, activeGUID, character, listener
+local owner, database, activeGUID, character
 local world, scenePending, dirty, nextSend, replayAt = false, false, false, 0, 0
 local pendingSlots = {}
 
@@ -163,18 +163,9 @@ local function Completed(run)
     Publish(run, timestamp)
 end
 
-local function SetCombatLog(enabled)
-    if not listener or Journal.combatLog == enabled then return end
-    Journal.combatLog = enabled
-    if enabled then pcall(listener.RegisterEvent, listener, "COMBAT_LOG_EVENT_UNFILTERED")
-    else pcall(listener.UnregisterEvent, listener, "COMBAT_LOG_EVENT_UNFILTERED") end
-end
-
 local function Sync()
     local kind, run = UpdateScene()
     scenePending = not kind
-    SetCombatLog(not not (run and run.instanceType == "party" and not run.completed and ns.JournalHasKillEvidence and CombatLogGetCurrentEventInfo
-        and ns.JournalHasKillEvidence(run.instanceID, run.difficultyID)))
     return kind, run
 end
 
@@ -185,7 +176,6 @@ function Journal.OnEvent(event, first, second)
         if character and Read(UnitIsDeadOrGhost, "player") == false then character.dead = false end
     elseif event == "PLAYER_LEAVING_WORLD" or event == "PLAYER_LOGOUT" then
         world = false
-        SetCombatLog(false)
     elseif not world then return
     elseif event == "ZONE_CHANGED_NEW_AREA" then Sync()
     elseif event == "PLAYER_DEAD" then Death()
@@ -207,12 +197,7 @@ end
 
 local function Victory(_, event, encounter, _, difficulty, _, success)
     if not world or not character or not character.run or character.run.instanceType ~= "party" or character.run.completed then return end
-    if event == "COMBAT_LOG_EVENT_UNFILTERED" then
-        local ok, _, action, _, _, _, _, _, guid = pcall(CombatLogGetCurrentEventInfo)
-        if not ok or Public(action) ~= "UNIT_DIED" or type(Public(guid)) ~= "string" then return end
-        local npc = tonumber(guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)%-"))
-        if not npc or not ns.JournalCompletesKill(character.run.instanceID, character.run.difficultyID, npc) then return end
-    elseif event == "ENCOUNTER_END" or event == "BOSS_KILL" then
+    if event == "ENCOUNTER_END" or event == "BOSS_KILL" then
         if not ns.JournalCompletesEncounter or (event == "ENCOUNTER_END" and (Public(success) ~= 1 or Public(difficulty) ~= character.run.difficultyID))
             or not ns.JournalCompletesEncounter(character.run.instanceID, character.run.difficultyID, Integer(encounter, 1, 2147483647)) then return end
     elseif event ~= "LFG_COMPLETION_REWARD" and event ~= "CHALLENGE_MODE_COMPLETED" then return end
@@ -220,7 +205,6 @@ local function Victory(_, event, encounter, _, difficulty, _, success)
     local _, run = Sync()
     if run ~= old or not run then return end
     Completed(run)
-    SetCombatLog(false)
 end
 
 function Journal.Initialize(state, db)
@@ -232,7 +216,8 @@ function Journal.Initialize(state, db)
     end
     database = db.journal
     activeGUID, character, world, scenePending, dirty, nextSend, replayAt = nil, nil, false, false, false, 0, 0
-    listener = CreateFrame("Frame")
+    -- Forever restricts combat logs, including attempts to unregister the event.
+    local listener = CreateFrame("Frame")
     for _, event in ipairs({ "LFG_COMPLETION_REWARD", "CHALLENGE_MODE_COMPLETED", "ENCOUNTER_END", "BOSS_KILL" }) do
         pcall(listener.RegisterEvent, listener, event)
     end

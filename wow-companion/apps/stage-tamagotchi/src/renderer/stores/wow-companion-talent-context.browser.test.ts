@@ -21,6 +21,8 @@ vi.mock('@wow-companion/electron-vueuse', async (original) => {
     ...await original<typeof import('@wow-companion/electron-vueuse')>(),
     getElectronEventaContext: () => context,
     useElectronEventaInvoke: (event: { receiveEvent?: { id?: string } }) => {
+      if (event.receiveEvent?.id === 'eventa:invoke:wow-blue-posts:player-receive')
+        return async () => null
       if (event.receiveEvent?.id === 'eventa:invoke:wow-companion:get-receive')
         return ipc.get
       if (event.receiveEvent?.id === 'eventa:invoke:wow-memory:activate-receive')

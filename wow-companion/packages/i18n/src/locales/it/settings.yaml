@@ -1094,7 +1094,7 @@ pages:
             search_voices_placeholder: Cerca voci…
             search_voices_results: Trovate {count} voci su {total}
             unsupported_voice_warning_title: Nessuna voce supportata
-            unsupported_voice_warning_content: Prova un modello o un fornitore diverso. Stiamo lavorando per sostenere tutte le voci per questo modello il più rapidamente possibile. Se ne avete bisogno urgentemente, vi preghiamo di farci sapere su GitHub al numero https://github.com/LoveWood233/wow-airi-companion/issues.
+            unsupported_voice_warning_content: Prova un modello o un fornitore diverso. Stiamo lavorando per sostenere tutte le voci per questo modello il più rapidamente possibile. Se ne avete bisogno urgentemente, vi preghiamo di farci sapere su GitHub al numero https://github.com/LoveWood233/wow-companion/issues.
             show_less: Mostra meno
             show_more: Mostra altro
             title: Fornitore
@@ -1675,7 +1675,7 @@ pages:
                 validators:
                   openai-compatible-check-connectivity:
                     label: Configurazione aggiuntiva necessaria per Ollama
-                    content: Mi dispiace sapere che il controllo della connettività non e' riuscito per Ollama. Non preoccuparti, per le istanze Ollama, è necessaria una configurazione aggiuntiva per farlo passare per Ollama. È necessario impostare esplicitamente <code>OLLAMA_HOST</code> quando si avvia l'applicazione Ollama o il server Ollama CLI, per informazioni dettagliate, consultare la guida di integrazione <a href="https://airi.moeru.ai/docs/en/docs/manual/integrations/providers/chat/ollama">Ollama</a>.
+                    content: Mi dispiace sapere che il controllo della connettività non e' riuscito per Ollama. Non preoccuparti, per le istanze Ollama, è necessaria una configurazione aggiuntiva per farlo passare per Ollama. È necessario impostare esplicitamente <code>OLLAMA_HOST</code> quando si avvia l'applicazione Ollama o il server Ollama CLI, per informazioni dettagliate, consultare la guida di integrazione <a href="https://docs.ollama.com/faq">Ollama</a>.
     common:
       continueAnyway: Continua comunque
       goToModelSelection: Seleziona modello →

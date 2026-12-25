@@ -182,6 +182,7 @@ class CompanionState:
         # Compact pulses depend on the full profile from this physical client.
         self._profile_source = None
         self._profile_observed_at: int | None = None
+        self._last_profile_tick: int | None = None
         self._pulse_active = False
         self._reset_archive()
         self._needs_profile = False
@@ -216,7 +217,7 @@ class CompanionState:
                     or diagnostic["phase"] == "connected" and diagnostic.get("reason") is not None):
                 self._clear_equipment(preserve_loadout=self._low_frequency and self._profile_matches_source())
             if (self._bulk_recovery is None and transient and diagnostic["phase"] == "locating"
-                    and diagnostic.get("reason") == "grid-unreadable" and self.connection["phase"] == "connected"
+                    and diagnostic.get("reason") in ("grid-unreadable", "grid-invalid") and self.connection["phase"] == "connected"
                     and self._status() == "live" and not self.error and not self.demo and not self.reset_baseline
                     and self._valid_source(source_token) and source_token == self._verified_source):
                 self._bulk_recovery = {
@@ -227,10 +228,12 @@ class CompanionState:
             if diagnostic["phase"] != "connected":
                 preserve = (self._recovery_matches(source_token) and transient
                             and diagnostic["phase"] in ("locating", "validating")
-                            and diagnostic.get("reason") in (None, "grid-unreadable"))
+                            and diagnostic.get("reason") in (None, "grid-unreadable", "grid-invalid"))
                 reason = diagnostic.get("reason")
                 same_window_gap = (diagnostic["phase"] == "validating" or transient
-                                   or reason in ("window-minimized", "window-hidden", "window-missing"))
+                                   or reason in ("window-minimized", "window-hidden", "window-missing", "window-occluded"))
+                self.frame_bmp = None
+                self._needs_profile = False
                 self._clear_equipment(preserve_bulk=preserve, preserve_loadout=(
                     self._pulse_active and same_window_gap and self._profile_matches_source()))
                 self.life_at = None
@@ -250,6 +253,7 @@ class CompanionState:
             if self.demo or self.config["paused"]:
                 raise ValueError("请先结束演示并取消暂停，再重新定位")
             self.capture_revision += 1
+            self.frame_bmp = None
             self._bulk_recovery = None
             self._verified_source = None
             self._reported_source = None
@@ -1195,6 +1199,7 @@ class CompanionState:
             return {"instanceId": self.instance_id, "status": status, "source": "demo" if self.demo else "screen", "snapshot": current_snapshot,
                     **needs_profile, **archive_state,
                     "lastSeen": self.last_seen, "ageSeconds": age, "itemStorageRevision": self.item_storage.sequence,
+                    "frameAvailable": self.frame_bmp is not None,
                     "itemStorageError": self.item_storage.error,
                     "eventCursor": self.event_id,
                     "events": copy.deepcopy([e for e in self.events if after is None or e["id"] > after]),
@@ -1252,7 +1257,7 @@ class CompanionState:
             self.fresh_at = None
             self.life_at = None
             self.reset_baseline = True
-            self.error = "请在游戏内输入 /reload，同步角色资料"
+            self.error = "已读到心跳，正在等待插件自动补发当前角色资料"
             return None
         if value["t"] < base["tick"] or value["q"] < base["seq"]:
             return None
@@ -1323,8 +1328,9 @@ class CompanionState:
             self._loot_seen = {seen for seen in self._loot_seen if seen > identifier - EQUIPMENT_DEDUP_LIMIT}
         self._loot_seen.add(identifier)
         label = value["name"] or f"物品 #{value['item']}"
+        category = {"lootCategory": value["category"]} if "category" in value else {}
         self._event("loot", "获得新物品", f"{label} ×{value['n']}", base,
-                    itemId=value["item"], itemName=value["name"], quantity=value["n"])
+                    itemId=value["item"], itemName=value["name"], quantity=value["n"], **category)
 
     def ingest(self, snapshot: dict) -> None:
         with self.lock:
@@ -1426,7 +1432,7 @@ class CompanionState:
                                 or (old["account"], old["guid"], old["session"])
                                 != (snapshot["account"], snapshot["guid"], snapshot["session"]))
             was_stale = self._status() not in ("live", "demo")
-            if not identity_changed and old is not None and snapshot["seq"] < old["seq"]:
+            if not identity_changed and old is not None and (snapshot["seq"] < old["seq"] or snapshot["tick"] < old["tick"]):
                 if self._bulk_recovery is not None:
                     self._clear_equipment()
                 self.error = "忽略旧序号遥测帧"
@@ -1464,8 +1470,10 @@ class CompanionState:
                 self._loot_seen.clear()
             if not pulse:
                 self._profile_source = self._reported_source
-                if identity_changed or self._profile_observed_at is None:
+                if identity_changed or self._profile_observed_at is None or (
+                        self._pulse_active and snapshot["tick"] != self._last_profile_tick):
                     self._profile_observed_at = int(self.wall_clock() * 1000)
+                self._last_profile_tick = snapshot["tick"]
             self._needs_profile = False
             self._sync_life_identity(snapshot)
             if was_stale:
@@ -1477,6 +1485,15 @@ class CompanionState:
                 if resume_bulk:
                     self._expire_equipment()
                 self.reset_baseline = False
+                if (not identity_changed and self._reported_source is not None
+                        and old["online"] and snapshot["online"] and was_stale):
+                    # The gap is unobserved time. Rebase on the proved window without a second login or catch-up alerts.
+                    self.last_known_zone = known_zone(snapshot)
+                    if health:
+                        self._low_health_id = max(self._low_health_id, health["id"])
+                    if warning:
+                        self._level_gate_id = max(self._level_gate_id, warning["id"])
+                    return
                 if self._pulse_active:
                     if snapshot["online"]:
                         self._record_pulse_events(snapshot, old, health, warning)
@@ -1516,6 +1533,7 @@ class CompanionState:
 
     def capture_error(self, message: str) -> None:
         with self.lock:
+            self.frame_bmp = None
             self.life_at = None
             self.error = message
             if self._status() == "stale":
@@ -1569,6 +1587,7 @@ class CompanionState:
             changed = result != self.config
             self.config = result
             if changed:
+                self.frame_bmp = None
                 self.life_at = None
                 self.capture_revision += 1
                 self._clear_equipment(preserve_loadout=self._pulse_active)

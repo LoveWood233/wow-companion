@@ -28,6 +28,10 @@ class GameWindow:
         return self.handle, self.process, self.started
 
 
+class _MonitorInfo(c.Structure):
+    _fields_ = [("size", w.DWORD), ("bounds", w.RECT), ("work", w.RECT), ("flags", w.DWORD)]
+
+
 class WindowsGameWindows:
     def __init__(self):
         if os.name != "nt":
@@ -42,6 +46,10 @@ class WindowsGameWindows:
             (self.user, "IsIconic", [w.HWND], w.BOOL),
             (self.user, "GetClientRect", [w.HWND, c.POINTER(w.RECT)], w.BOOL),
             (self.user, "ClientToScreen", [w.HWND, c.POINTER(w.POINT)], w.BOOL),
+            (self.user, "WindowFromPoint", [w.POINT], w.HWND),
+            (self.user, "GetAncestor", [w.HWND, w.UINT], w.HWND),
+            (self.user, "MonitorFromWindow", [w.HWND, w.DWORD], w.HANDLE),
+            (self.user, "GetMonitorInfoW", [w.HANDLE, c.POINTER(_MonitorInfo)], w.BOOL),
             (self.kernel, "OpenProcess", [w.DWORD, w.BOOL, w.DWORD], w.HANDLE),
             (self.kernel, "CloseHandle", [w.HANDLE], w.BOOL),
             (self.kernel, "QueryFullProcessImageNameW", [w.HANDLE, w.DWORD, w.LPWSTR, c.POINTER(w.DWORD)], w.BOOL),
@@ -50,6 +58,14 @@ class WindowsGameWindows:
         for library, name, arguments, result in signatures:
             function = getattr(library, name)
             function.argtypes, function.restype = arguments, result
+
+    def monitor_size(self, window: GameWindow) -> tuple[int, int] | None:
+        monitor = self.user.MonitorFromWindow(window.handle, 0)
+        info = _MonitorInfo(size=c.sizeof(_MonitorInfo))
+        if monitor and self.user.GetMonitorInfoW(monitor, c.byref(info)):
+            rect = info.bounds
+            return rect.right - rect.left, rect.bottom - rect.top
+        return None
 
     def inspect(self, handle: int, game: str) -> GameWindow | None:
         pid = w.DWORD()
@@ -78,6 +94,22 @@ class WindowsGameWindows:
         finally:
             self.kernel.CloseHandle(process)
 
+    def occluded(self, window: GameWindow, left: int, top: int, right: int, bottom: int) -> bool:
+        """Check the actual capture region. An unrelated foreground window need not cover the grid."""
+        for y in (top, (top + bottom) // 2, bottom - 1):
+            for x in (left, (left + right) // 2, right - 1):
+                hit = self.user.WindowFromPoint(w.POINT(x, y))
+                if not hit:
+                    raise WindowFailure("window-query-failed")
+                if hit == window.handle:
+                    continue
+                root = self.user.GetAncestor(hit, 2)  # GA_ROOT keeps child controls with their game window.
+                if not root:
+                    raise WindowFailure("window-changed")
+                if root != window.handle:
+                    return True
+        return False
+
     def discover(self, game: str) -> list[GameWindow]:
         found, failures = [], []
 
@@ -100,30 +132,55 @@ class WindowsGameWindows:
 class WindowPixels:
     """Capture only the verified client intersection. Padding outside that client is synthetic black, never desktop pixels."""
 
-    def __init__(self, capture, windows, window: GameWindow, game: str):
+    def __init__(self, capture, windows, window: GameWindow, game: str, *, client=None):
         self.capture, self.windows, self.window, self.game = capture, windows, window, game
+        self.rect = (client or window).rect
+        self.direct = getattr(capture, "window_only", False) is True
 
     def check(self):
         current = self.windows.inspect(self.window.handle, self.game)
-        if current is None or current.identity != self.window.identity or current.rect != self.window.rect:
+        if current is None or current.identity != self.window.identity:
             raise WindowFailure("window-changed")
         if current.minimized:
             raise WindowFailure("window-minimized")
         if not current.visible:
             raise WindowFailure("window-hidden")
+        if current.rect != self.window.rect:
+            raise WindowFailure("window-changed")
 
     def grab(self, x: int, y: int, width: int, height: int) -> bytes:
         self.check()
         if not 1 <= width <= 1400 or not 1 <= height <= 1400:
             raise WindowFailure("capture-failed")
-        wx, wy, ww, wh = self.window.rect
+        wx, wy, ww, wh = self.rect
         left, top, right, bottom = max(x, wx), max(y, wy), min(x + width, wx + ww), min(y + height, wy + wh)
         if left >= right or top >= bottom:
             raise WindowFailure("grid-unreadable")
-        pixels = self.capture.grab(left, top, right - left, bottom - top)
+        if self.direct:
+            pixels = self.capture.grab(left - wx, top - wy, right - left, bottom - top)
+        else:
+            if self.windows.occluded(self.window, left, top, right, bottom):
+                raise WindowFailure("window-occluded")
+            pixels = self.capture.grab(left, top, right - left, bottom - top)
         self.check()
+        if not self.direct and self.windows.occluded(self.window, left, top, right, bottom):
+            raise WindowFailure("window-occluded")
+        if len(pixels) != (right - left) * (bottom - top) * 4:
+            raise WindowFailure("capture-failed")
+        if (left, top, right - left, bottom - top) == (x, y, width, height):
+            return pixels
         result = bytearray(b"\0\0\0\xff" * (width * height))
         for row in range(bottom - top):
             offset = ((top - y + row) * width + left - x) * 4
             result[offset:offset + (right - left) * 4] = pixels[row * (right - left) * 4:(row + 1) * (right - left) * 4]
         return bytes(result)
+
+    def search_frame(self):
+        """Only a window-scoped texture can supply a temporary full client for relocation."""
+        _, _, width, height = self.rect
+        if not self.direct or width * height > 7680 * 4320:
+            return None
+        self.check()
+        pixels = self.capture.grab(0, 0, width, height)
+        self.check()
+        return pixels

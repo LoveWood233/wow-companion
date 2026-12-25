@@ -29,7 +29,7 @@ stdenvNoCC.mkDerivation (final: {
   inherit version;
 
   # NOTICE: Clean some editor files that cause build to fail
-  # https://github.com/moeru-ai/airi/issues/1438
+  # https://github.com/LoveWood233/wow-companion/issues/1438
   src = lib.cleanSourceWith {
     src = ../.;
     filter =
@@ -97,8 +97,8 @@ stdenvNoCC.mkDerivation (final: {
       realtime voice chat, playing Minecraft and Factorio. It can be run in browser or on desktop.
       This is the desktop version.
     '';
-    homepage = "https://github.com/moeru-ai/airi";
-    changelog = "https://github.com/moeru-ai/airi/releases/tag/v${final.version}";
+    homepage = "https://github.com/LoveWood233/wow-companion";
+    changelog = "https://github.com/LoveWood233/wow-companion/releases/tag/v${final.version}";
     # While wow-companion itself is licensed under MIT, it uses the nonfree Cubism SDK. Whether it's
     # redistributable remains a question, so we say it's not.
     license = lib.licenses.unfree;

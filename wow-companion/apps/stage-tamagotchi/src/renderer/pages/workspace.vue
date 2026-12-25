@@ -76,6 +76,7 @@ onMounted(async () => {
       <DshPetStage
         v-if="pack"
         :pack="pack"
+        class-relay
         :scale="scale"
         :class="['h-full w-full']"
       />

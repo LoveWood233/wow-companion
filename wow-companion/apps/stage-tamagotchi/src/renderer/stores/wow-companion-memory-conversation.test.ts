@@ -6,6 +6,7 @@ import type { CompanionMemoryEntry, CompanionMemoryState } from '../../shared/wo
 import { describe, expect, it, vi } from 'vitest'
 
 import { loadoutStateFixture } from '../../shared/wow-companion-loadout.test-helper'
+import { collectStrictToolSchemaIssues } from './tools/testing/strict-tool-schema'
 import { CompanionMemoryConversation } from './wow-companion-memory-conversation'
 
 type Options = ConstructorParameters<typeof CompanionMemoryConversation>[0]
@@ -103,6 +104,24 @@ function command(source: UserInput, operation = 'remember', values: { text?: str
 const call = { messages: [], toolCallId: 'memory-call' }
 
 describe('companion memory conversation authority', () => {
+  it('tracks only the goal and item ID the player actually quoted', async () => {
+    const agreements = { read: vi.fn().mockResolvedValue([]), change: vi.fn().mockResolvedValue('saved') }
+    const test = harness({ agreements })
+    const source = input('Promise to keep 5 of item 123 in my bags.')
+    await test.conversation.observe(source)
+    const tools = await test.conversation.tools(source)
+    const tool = tools.find(item => item.function.name === 'wow_character_agreements')!
+    expect(collectStrictToolSchemaIssues(tool)).toEqual([])
+    const request = { operation: 'create', title: 'Keep supplies', id: null, revision: null, target: null, quote: source.text }
+    const goal = { kind: 'item', amount: 5, itemId: 123 }
+    await tool.execute({ ...request, goal: { ...goal, itemId: 12 } }, call)
+    await tool.execute({ ...request, goal: { ...goal, amount: 1 } }, call)
+    expect(agreements.change).not.toHaveBeenCalled()
+    await tool.execute({ ...request, goal }, call)
+    expect(agreements.change).toHaveBeenCalledOnce()
+    expect(agreements.change.mock.calls[0][0].command.goal).toEqual(goal)
+  })
+
   it('binds a persistent promise to the requesting owner and returns the three-slot refusal for a reply in character', async () => {
     const agreements = { read: vi.fn().mockResolvedValue([]), change: vi.fn().mockResolvedValue('full') }
     const test = harness({ agreements })

@@ -2,7 +2,7 @@
 
 ## Login captures and activity frames
 
-Both game addons send v3 character metadata during the first 12 one-second ticks after a valid profile becomes available. The first equipment loadout, carried counts, and carried storage captures use their existing fragment formats with at most one retry pass per revision. Incomplete carried item details may be refined during the initial scan. A map loading screen pauses pending fragments. Re-entering the world within the same session resumes them. Reloading the addon or logging back in starts a new capture.
+Both game addons send v3 character metadata during the first 12 one-second ticks after a valid profile becomes available. Retail 2.28.0 and Infinite 1.24.0 then send the current validated profile in one state slot every 12 ticks, leaving another state slot for activity. The first equipment loadout, carried counts, and carried storage captures use their existing fragment formats. Incomplete carried item details may be refined during the initial scan. A map loading screen pauses pending fragments. Re-entering the world within the same session resumes them. Reloading the addon or logging back in starts a new capture.
 
 After the login burst, ordinary screen frames carry this compact heartbeat:
 
@@ -15,9 +15,13 @@ After the login burst, ordinary screen frames carry this compact heartbeat:
 - `p` carries a new map or instance with `map`, `zone`, `instanceType`, `instanceID` and the paired `px` and `py` values. The location repeats for up to eight ticks. Coordinates describe the arrival sample.
 - `h` carries `id` and integer `percent` for the first readable positive health below 20% in each combat. It expires after eight ticks or when that combat ends or the character dies. Unavailable or restricted values produce no alert. [无限图鉴 wuxianwow.com · UnitHealth](https://wuxianwow.com/api/?q=UnitHealth#api)
 - `w` carries `{id,map,level,min}` when a living player enters a known Forever outdoor region below its suggested minimum. `level` is the live game observation at arrival. The bridge emits one `level_gate` event per observation ID with `playerLevel` and `minimumLevel`. Region ranges use [the OpenMap hover data](docs/wow-forever-map-level-ranges.md).
-- `{v:1,kind:"loot",s,g,id,item,name,n}` carries the ID, optional name and positive quantity of a new acquisition. Repeated frames use the same observation ID. Equipment upgrades still use the equipment comparison and confirmation streams. The carried inventory baseline excludes bank withdrawals from pickup alerts.
+- `{v:1,kind:"loot",s,g,id,item,name,n,category}` carries the ID, optional name and positive quantity of a new acquisition. Repeated frames use the same observation ID. The carried inventory baseline excludes bank withdrawals from pickup alerts.
+- Retail 2.29.0 and Infinite 1.25.0 set `category` to `material`, `quest`, `equipment` or `other`. The bridge exposes it as `lootCategory`. Older frames omit it and remain in the log. Only selected materials and quest items can trigger generic pickup alerts.
+- Equipment alerts require a same-slot `upgrade` assessment. The desktop matches the acquisition or offer by game, session, character and acquisition ID. The game handles manual confirmation independently.
 
-The character, gear, and bag records continue to update in memory for the game's SavedVariables flush on reload, logout, or exit. The bridge keeps the login profile separate from current online, combat, death and scene state. For a compact-heartbeat session, the HTTP snapshot includes `profileObservedAt` in Unix milliseconds. It records the first verified full profile observation and does not advance with heartbeats. A bridge that starts after the login burst without a matching profile exposes `needsProfile`. Use `/reload` to synchronize again. New addons and the companion bridge should be updated together. The code grid and byte limits stay the same, and the bridge still accepts older v3 producers.
+The character, gear, and bag records continue to update in memory for the game's SavedVariables flush on reload, logout, or exit. For a compact-heartbeat session, the HTTP snapshot includes `profileObservedAt` in Unix milliseconds. Only a fresh full observation advances this time. A bridge that starts after the login burst without a matching profile exposes `needsProfile` until a fresh profile arrives. Update both the game addon and the bridge for automatic recovery. The grid and byte limits stay the same, and the bridge still accepts older v3 producers.
+
+Windows automatic capture reports `window-minimized`, `window-occluded`, `grid-unreadable` or `grid-invalid` according to window state, sampled obstruction and frame validation. After a capture gap the bridge checks advancing heartbeats and establishes a new baseline silently for the same physical window, session and character.
 
 ## Character archives and six-minute updates
 
@@ -29,7 +33,9 @@ New compact heartbeats include optional `lf: true`. The bridge holds accepted sn
 
 `inv`, `qlog`, `traits` and `store` keep their payload formats. The new stream uses `{v:1,kind:"archive",s,g,id,p,n,d}` with 240 raw bytes per Base64 part and up to 1,024 parts. It assembles `{v:1,session,guid,id,observedAt,section,data}` before publishing the changed section. Sections are `progress`, `reputation`, `lockouts`, `schedule`, `professions`, `achievements`, `exploration` and `journal`. Money uses integer copper encoded as decimal strings. The HTTP status exposes `archive` by section, and `schedule` also populates the existing `calendar` field for first-login notices.
 
-### Character journal (Infinite 1.23.0, Retail and bridge 2.27.0)
+The latest `inv`, `archive.progress` and `archive.schedule` revisions can repeat in spare slots after a 12-second interval. They retain their original IDs and observation times. The paired `life` counters continue every two seconds. Calendar data can include `nextWeeklyResetAt` in Unix seconds and `serverUtcOffsetMinutes` in minutes east of UTC. Either field may be absent independently.
+
+### Character journal (introduced in Infinite 1.23.0, Retail and bridge 2.27.0)
 
 The optional `archive.journal` section carries `data.entries` with up to 12 distinct records per batch. Each record has a stable `id`, `kind`, `at`, `updatedAt`, `level`, `map`, `zone` and cumulative `deaths`. All times use Unix seconds.
 

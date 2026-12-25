@@ -1094,7 +1094,7 @@ pages:
             search_voices_placeholder: Buscar vozes…
             search_voices_results: Encontradas {count} de {total} vozes
             unsupported_voice_warning_title: Nenhuma voz compatível
-            unsupported_voice_warning_content: Tente um modelo ou fornecedor diferente. Estamos a trabalhar para apoiar toda a voz deste modelo o mais rapidamente possível. Se precisar urgentemente, por favor, avise-nos em GitHub em https://github.com/LoveWood233/wow-airi-companion/issues.
+            unsupported_voice_warning_content: Tente um modelo ou fornecedor diferente. Estamos a trabalhar para apoiar toda a voz deste modelo o mais rapidamente possível. Se precisar urgentemente, por favor, avise-nos em GitHub em https://github.com/LoveWood233/wow-companion/issues.
             show_less: Mostrar menos
             show_more: Mostrar mais
             title: Provedor
@@ -1675,7 +1675,7 @@ pages:
                 validators:
                   openai-compatible-check-connectivity:
                     label: Configuração adicional necessária para o Ollama
-                    content: Lamento saber que a verificação da conectividade falhou. OllamaNão se preocupe, porque... Ollama Em alguns casos, é necessária uma configuração adicional para fazê-lo passar por OllamaTens de definir <code>OLLAMA_HOST</code> explicitamente quando iniciar a Ollama aplicação ou Ollama Servidor CLI, para informações detalhadas, verifique <a href="https://airi.moeru.ai/docs/en/docs/manual/integrations/providers/chat/ollama">Ollama guia de integração</a>.
+                    content: Lamento saber que a verificação da conectividade falhou. OllamaNão se preocupe, porque... Ollama Em alguns casos, é necessária uma configuração adicional para fazê-lo passar por OllamaTens de definir <code>OLLAMA_HOST</code> explicitamente quando iniciar a Ollama aplicação ou Ollama Servidor CLI, para informações detalhadas, verifique <a href="https://docs.ollama.com/faq">Ollama guia de integração</a>.
     common:
       continueAnyway: Continuar mesmo assim
       goToModelSelection: Selecionar modelo →

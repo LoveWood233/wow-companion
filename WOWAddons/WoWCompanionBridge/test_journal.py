@@ -14,8 +14,14 @@ ghost=false; slotIDs={}; names={[11]='Sword',[12]='Shield'}; db={money={account=
 owner={guid='Player-1-TEST',online=true,session='test-session',account='test-account',level=29}
 function CreateFrame()
     frame={registered={}}
-    function frame:RegisterEvent(event) self.registered[event]=true end
-    function frame:UnregisterEvent(event) self.registered[event]=nil end
+    function frame:RegisterEvent(event)
+        if event=='COMBAT_LOG_EVENT_UNFILTERED' then restricted=true end
+        self.registered[event]=true
+    end
+    function frame:UnregisterEvent(event)
+        if event=='COMBAT_LOG_EVENT_UNFILTERED' then restricted=true end
+        self.registered[event]=nil
+    end
     function frame:SetScript(_, handler) self.handler=handler end
     return frame
 end
@@ -28,7 +34,7 @@ function UnitIsDeadOrGhost() return ghost end
 function GetInventoryItemID(_,slot) return slotIDs[slot] end
 function GetInventoryItemLink(_,slot) return names[slotIDs[slot]] and '['..names[slotIDs[slot]]..']' end
 function GetInstanceInfo() return 'Instance Name',kind,difficulty,'',capacity,false,false,instance end
-function CombatLogGetCurrentEventInfo() return clock,'UNIT_DIED',false,'s','n',0,0,creature end
+function CombatLogGetCurrentEventInfo() restricted=true; return clock,'UNIT_DIED',false,'s','n',0,0,creature end
 C_Map={GetBestMapForUnit=function() return map end, GetMapInfo=function() return {name='Ashenvale'} end}
 function event(...) ns.Journal.OnEvent(...) end
 function victory(...) frame:handler(...) end
@@ -112,18 +118,33 @@ class JournalTests(unittest.TestCase):
                 self.assertEqual((party['updatedAt'], party['equipment'][0]['itemID']), (NOW + 3610, 11))
                 self.assertEqual((raid['at'], raid['updatedAt'], raid['level']), (NOW + 3610, NOW + 3670, 31))
 
-    def test_forever_public_encounter_or_final_creature_only(self):
+    def test_forever_avoids_restricted_log_even_on_outdoor_login_and_logout(self):
+        lua = self.runtime('WoWForeverCompanion')
+        lua.execute(b"""
+            assert(not restricted)
+            enter('party')
+            creature='Creature-0-1-2-3-4829-00000001'
+            victory('COMBAT_LOG_EVENT_UNFILTERED')
+            assert(#db.journal.characters[owner.guid].recent==0)
+            event('PLAYER_LEAVING_WORLD'); enter('none'); event('PLAYER_LOGOUT')
+            assert(not restricted)
+        """)
+
+    def test_forever_uses_public_completion_events_only(self):
         for evidence in [b"victory('ENCOUNTER_END',2910,'Boss',1,5,1)", b"victory('BOSS_KILL',2910,'Boss')",
-                         b"creature='Creature-0-1-2-3-4829-00000001'; victory('COMBAT_LOG_EVENT_UNFILTERED')"]:
+                         b"victory('LFG_COMPLETION_REWARD')", b"victory('CHALLENGE_MODE_COMPLETED')"]:
             lua = self.runtime('WoWForeverCompanion')
             lua.execute(b"""
-                enter('party'); assert(frame.registered.COMBAT_LOG_EVENT_UNFILTERED)
+                enter('party')
+                assert(frame.registered.BOSS_KILL and frame.registered.ENCOUNTER_END)
+                assert(frame.registered.LFG_COMPLETION_REWARD and frame.registered.CHALLENGE_MODE_COMPLETED)
                 victory('ENCOUNTER_END',2910,'Boss',1,5,0)
                 victory('ENCOUNTER_END',2910,'Boss',198,10,1)
                 victory('BOSS_KILL',1,'Other')
                 assert(#db.journal.characters[owner.guid].recent==0)
             """)
             lua.execute(evidence)
+            lua.execute(b"assert(not restricted)")
             self.assertTrue(self.wire(lua,'WCF1')[0]['completed'])
 
     def test_reload_and_late_replay_after_first_clear_falls_out_of_buffer(self):

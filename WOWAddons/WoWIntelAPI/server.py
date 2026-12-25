@@ -12,6 +12,7 @@ from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import re
+import sys
 import threading
 import time
 from urllib.error import HTTPError, URLError
@@ -78,6 +79,8 @@ def normalize_date(value):
 
 
 def allowed_url(url):
+    if not isinstance(url, str):
+        return False
     try:
         parts = urlsplit(url)
         return (parts.scheme == "https" and parts.hostname == "www.wowhead.com"
@@ -198,10 +201,15 @@ def parse_catalog(html):
             continue
         rows = []
         for item in data:
+            if not isinstance(item, dict):
+                continue
             url = item.get("url", "")
             if not allowed_url(url) or not urlsplit(url).path.startswith("/guide/"):
                 continue
-            rows.append({"title": plain(item.get("title") or item.get("name", "")), "url": url,
+            title = item.get("title") or item.get("name")
+            if not isinstance(title, str) or not title.strip():
+                continue
+            rows.append({"title": plain(title), "url": url,
                          "source": "Wowhead", "language": "en", "topic": guide_topic(url),
                          "author": item.get("author"), "published_at": normalize_date(item.get("when")),
                          "updated_at": normalize_date(item.get("lastEdit")),
@@ -290,7 +298,7 @@ def schema_article(node):
         kinds = node.get("@type", [])
         if isinstance(kinds, str):
             kinds = [kinds]
-        if any(kind in kinds for kind in ("Article", "NewsArticle", "TechArticle")):
+        if isinstance(kinds, list) and any(kind in kinds for kind in ("Article", "NewsArticle", "TechArticle")):
             return node
         for value in node.values():
             found = schema_article(value)
@@ -308,11 +316,13 @@ def parse_article(html):
     parser = ArticleParser()
     parser.feed(html)
     article = schema_article(parser.schemas)
-    if not article or not (article.get("headline") or parser.meta.get("og:title")):
+    title = (article or {}).get("headline") or parser.meta.get("og:title")
+    if not article or not isinstance(title, str) or not title.strip():
         raise APIError("页面不是可识别的攻略文章，可能需要登录或已改版。", 502)
     author = article.get("author")
-    return {"title": plain(article.get("headline") or parser.meta["og:title"]),
-            "summary": brief(article.get("description") or parser.meta.get("description", ""), 500),
+    summary = article.get("description") or parser.meta.get("description", "")
+    return {"title": plain(title),
+            "summary": brief(summary, 500) if isinstance(summary, str) else "",
             "author": author.get("name") if isinstance(author, dict) else author,
             "published_at": normalize_date(article.get("datePublished")),
             "updated_at": normalize_date(article.get("dateModified")),
@@ -415,10 +425,10 @@ class IntelService:
             if class_name not in CLASSES or spec not in CLASSES[class_name][1].split():
                 raise APIError("职业攻略需要有效的 class 和 spec；可通过 /api/v1/specs 查询。")
             urls = [BASE + f"/guides/classes/{class_name}/{spec}"]
-        items, meta = self.cache.get(urls[0], parse_catalog)
         patch = choose(params, "patch")
         if patch and not re.fullmatch(r"\d{5,6}", patch):
             raise APIError("patch 使用来源数字版本标签，例如 120105。")
+        items, meta = self.cache.get(urls[0], parse_catalog)
         result = []
         for item in items:
             if topic not in ("all", "dungeon", "raid") and item["topic"] != topic:
@@ -435,6 +445,7 @@ class IntelService:
 
 
 DOC = """<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
 <title>WoW 攻略情报 API</title><style>body{max-width:900px;margin:50px auto;padding:0 24px;font:16px/1.9 system-ui;color:#233047;background:#f5f7fb}a{color:#3656ad}code{background:#e5eaf3;padding:3px 6px;border-radius:4px}li{margin:14px 0}small{color:#596a82}</style>
 <h1>WoW 攻略情报 API</h1><p>运行于游戏外部的本地 HTTP 服务。实时读取 Wowhead 正式服新闻和攻略目录，缓存 10 分钟。</p>
 <ul><li><a href="/api/v1/news?limit=10">最新正式服资讯</a></li>
@@ -490,12 +501,22 @@ def make_handler(service):
     return Handler
 
 
+class IntelHTTPServer(ThreadingHTTPServer):
+    # Windows permits two active listeners on one port when SO_REUSEADDR is set.
+    allow_reuse_address = sys.platform != "win32"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(IntelService()))
-    print(f"WoWIntelAPI: http://127.0.0.1:{args.port}/", flush=True)
+    if not 0 <= args.port <= 65535:
+        parser.error("Port must be between 0 and 65535.")
+    try:
+        server = IntelHTTPServer(("127.0.0.1", args.port), make_handler(IntelService()))
+    except OSError as exc:
+        parser.error(f"Cannot start on port {args.port}: {exc}. Try --port 0 for an available port.")
+    print(f"WoWIntelAPI: http://127.0.0.1:{server.server_port}/", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -17,10 +17,16 @@ from server import BridgeServer
 from test_bridge import snapshot
 from test_equipment import fragments
 from test_geometry import FakeCapture
-from window import GameWindow, WindowFailure, WindowPixels
+from window import GameWindow, WindowFailure, WindowPixels, WindowsGameWindows
 
 
 class FakeWindows:
+    def monitor_size(self, window):
+        return window.rect[2:]
+
+    def occluded(self, window, left, top, right, bottom):
+        return False
+
     def __init__(self):
         self.current = GameWindow(11, 22, 33, (0, 0, 400, 300))
 
@@ -76,6 +82,45 @@ class ConnectionTests(unittest.TestCase):
         self.assertEqual(saved["offset"], [8, 8])
         self.assertNotIn("Player", self.path.read_text())
         self.assertEqual(self.reader.diagnostic["phase"], "connected")
+
+    def test_grid_hit_testing_ignores_game_children_and_detects_a_covered_corner(self):
+        api = object.__new__(WindowsGameWindows)
+        from unittest.mock import Mock
+        api.user = Mock()
+        api.user.WindowFromPoint.return_value = 999
+        api.user.GetAncestor.return_value = self.windows.current.handle
+        self.assertFalse(api.occluded(self.windows.current, 8, 8, 72, 72))
+        api.user.WindowFromPoint.side_effect = lambda point: 999 if (point.x, point.y) == (71, 71) else 11
+        api.user.GetAncestor.return_value = 998
+        self.assertTrue(api.occluded(self.windows.current, 8, 8, 72, 72))
+
+    def test_occlusion_never_exposes_covered_pixels_even_if_coverage_starts_mid_read(self):
+        with patch.object(self.windows, "occluded", return_value=True), patch.object(self.capture, "grab") as grab:
+            with self.assertRaisesRegex(WindowFailure, "window-occluded"):
+                self.read(1)
+            grab.assert_not_called()
+        with patch.object(self.windows, "occluded", side_effect=[False, True]):
+            with self.assertRaisesRegex(WindowFailure, "window-occluded"):
+                self.read(2)
+        self.assertIsNone(self.reader.image)
+        self.assertFalse(self.path.exists())
+
+    def test_minimized_zero_size_window_is_not_reported_as_missing(self):
+        self.windows.current = GameWindow(11, 22, 33, (-32000, -32000, 0, 0), minimized=True)
+        with self.assertRaisesRegex(WindowFailure, "window-minimized"):
+            self.read(1)
+
+    def test_frozen_heartbeat_keeps_its_diagnostic_until_three_new_ticks(self):
+        self.confirm()
+        self.now += 6
+        for tick in (3, 3, 2, 3):
+            self.assertIsNone(self.read(tick))
+            self.assertEqual(self.reader.diagnostic["reason"], "heartbeat-stale")
+            self.assertEqual(self.reader.diagnostic["phase"], "blocked")
+        self.assertIsNone(self.read(4))
+        self.assertIsNone(self.read(5))
+        self.assertEqual(self.read(6)["tick"], 6)
+        self.assertIsNone(self.reader.diagnostic["reason"])
 
     def test_move_revalidates_same_client_and_never_captures_outside_it(self):
         self.confirm()
@@ -136,6 +181,7 @@ class ConnectionTests(unittest.TestCase):
         self.capture.image = scene(2, protocol="WCF1")
         with self.assertRaises(FrameError):
             self.reader.read(self.capture, self.config, "WCP1")
+        self.assertEqual(self.reader.diagnostic["reason"], "grid-invalid")
         self.assertFalse(self.path.exists())
 
     def test_minimization_and_mid_capture_window_changes_reject_pixels(self):

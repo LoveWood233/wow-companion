@@ -3,16 +3,16 @@
   <id>ai.wow.companion</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
-  <name>WOW_COMPANION</name>
-  <summary>AI VTuber/Waifu chatbot inspired by Neuro-sama</summary>
+  <name>WoW Companion</name>
+  <summary>Desktop companion for World of Warcraft</summary>
   <description>
     <p>
-      WOW_COMPANION is an AI VTuber/Waifu chatbot supporting Live2D/VRM avatars, featuring human-like interactions and modular stage-based rendering.
+      WoW Companion shows a desktop pet, tracks characters and provides chat and voice assistance.
     </p>
   </description>
   <launchable type="desktop-id">ai.wow.companion.desktop</launchable>
-  <url type="homepage">https://airi.moeru.ai/docs/</url>
-  <url type="bugtracker">https://github.com/moeru-ai/airi/issues</url>
-  <developer_name>Moeru AI Community</developer_name>
+  <url type="homepage">https://github.com/LoveWood233/wow-companion</url>
+  <url type="bugtracker">https://github.com/LoveWood233/wow-companion/issues</url>
+  <developer_name>LoveWood233</developer_name>
   <content_rating type="oars-1.1" />
 </component>

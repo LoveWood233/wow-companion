@@ -155,6 +155,124 @@ NS.Equipment.Initialize(Owner,function(record) Records[#Records+1]=record; NS.Tr
         self.ns[b"Equipment"][b"Scan"]()
         self.assertEqual(len(self.lua.globals().Records), 0)
 
+    def enable_loot(self):
+        self.lua.execute(b'''NS.Equipment.Initialize(Owner, NS.Transfer.AddLoot, nil, NS.Transfer.AddLoot)
+function Receive(slot, id, class, count)
+  local item=NewItem(id,"item-"..slot,"Item "..id)
+  item.class, item.quantity = class, count
+  Bags[0][slot]=item
+  return item
+end''')
+
+    def loot_frames(self):
+        transfer, events = self.ns[b"Transfer"], {}
+        for _ in range(32 * 2 * 8):
+            transfer[b"Advance"]()
+            frame = transfer[b"Current"](b"")
+            if not frame:
+                continue
+            length, crc = struct.unpack("<HH", frame[4:8])
+            payload = frame[8:8 + length]
+            self.assertEqual(len(frame), 512)
+            self.assertEqual(crc, binascii.crc_hqx(payload, 0xffff))
+            data = json.loads(payload)
+            self.assertEqual(data["kind"], "loot")
+            self.assertEqual(events.setdefault(data["id"], data), data)
+        return [events[key] for key in sorted(events)]
+
+    def test_loot_classification_uses_public_class_and_separates_gear(self):
+        self.enable_loot()
+        self.baseline()
+        self.lua.execute(b'''for slot, class in ipairs({0,1,2,3,4,5,7,8,9,12,19,99}) do
+  Receive(slot, 100+class, class, 1)
+end
+NS.Equipment.Scan()''')
+        self.assertEqual({e["item"] - 100: e["category"] for e in self.loot_frames()}, {
+            0: "other", 1: "other", 2: "equipment", 3: "material", 4: "equipment",
+            5: "material", 7: "material", 8: "other", 9: "other", 12: "quest",
+            19: "other", 99: "other",
+        })
+
+    def test_quest_item_requires_an_explicit_public_flag_or_class(self):
+        self.enable_loot()
+        self.baseline()
+        self.lua.execute(b'''C_Container.GetContainerItemQuestInfo=function(bag,slot)
+  if slot==1 or slot==2 or slot==3 then return {isQuestItem=true} end
+  if slot==4 then return {isQuestItem=false,questID=1234} end
+  if slot==5 then return {isQuestItem=Secret} end
+  if slot==6 then return Secret end
+  error("unavailable")
+end
+for slot, class in ipairs({0,7,4,15,15,15,15}) do Receive(slot, 100+slot, class, 1) end
+NS.Equipment.Scan()
+C_Container.GetContainerItemQuestInfo=nil
+GetContainerItemQuestInfo=function() return true, 42, true end
+Receive(8, 108, 15, 1)
+NS.Equipment.Scan()''')
+        self.assertEqual({e["item"]: e["category"] for e in self.loot_frames()}, {
+            101: "quest", 102: "quest", 103: "equipment", 104: "other",
+            105: "other", 106: "other", 107: "other", 108: "quest",
+        })
+
+    def test_loot_counts_net_gains_and_ignores_bank_moves_relinks_and_restricted_scans(self):
+        self.enable_loot()
+        self.lua.execute(b'First=Receive(1, 201, 7, 8)')
+        self.baseline()
+        self.lua.execute(b'''First.quantity=Secret
+NS.Equipment.Scan()
+First.quantity=5
+Second=Receive(2, 201, 7, 3)
+Second.link=string.gsub(Second.link,":80:",":81:")
+Catalog[Second.link]=Second
+NS.Equipment.Scan()
+First.quantity=7
+NS.Equipment.Scan()
+NS.Equipment.Scan()
+First.quantity=1
+NS.Equipment.Scan()
+First.quantity=4
+NS.Equipment.Scan()
+NS.Equipment.OnEvent("BANKFRAME_OPENED")
+First.quantity=11
+NS.Equipment.Scan()
+Receive(3, 202, 12, 4)
+NS.Equipment.OnEvent("BANKFRAME_CLOSED")
+NS.Equipment.Scan()
+First.quantity=12
+NS.Equipment.Scan()''')
+        self.assertEqual([(e["item"], e["n"]) for e in self.loot_frames()], [(201, 2), (201, 3), (201, 1)])
+
+    def test_profession_bag_is_carried_but_the_next_bank_bag_is_not(self):
+        self.enable_loot()
+        self.lua.execute(b'''NUM_TOTAL_EQUIPPED_BAG_SLOTS=nil; NUM_BAG_SLOTS=4; Enum={BagIndex={ReagentBag=5}}
+C_Container.GetContainerNumSlots=function(bag) return bag==0 and 20 or 1 end''')
+        self.baseline()
+        self.lua.execute(b'''Bags[5]={[1]=Receive(1, 301, 7, 17)}
+Bags[6]={[1]=Receive(2, 302, 7, 9)}
+Bags[0]={}
+NS.Equipment.Scan()''')
+        self.assertEqual([(e["item"], e["category"], e["n"]) for e in self.loot_frames()], [(301, "material", 17)])
+
+    def test_locked_bank_close_defers_baseline_and_unknown_class_stays_other(self):
+        self.enable_loot()
+        self.baseline()
+        self.lua.execute(b'''NS.Equipment.OnEvent("BANKFRAME_OPENED")
+local item = Receive(1, 401, 7, Secret)
+Receive(2, 402, 4, 1)
+NS.Equipment.OnEvent("BANKFRAME_CLOSED")
+item.quantity=10
+NS.Equipment.Scan()
+local instant=C_Item.GetItemInfoInstant
+C_Item.GetItemInfoInstant=function(link)
+    if Catalog[link].id == 403 then return 403,"Quest","Herb","",123,Secret end
+    return instant(link)
+end
+Receive(3, 403, 15, 1)
+item.quantity=11
+NS.Equipment.Scan()''')
+        self.assertEqual({e["item"]: (e["category"], e["n"]) for e in self.loot_frames()},
+                         {401: ("material", 1), 403: ("other", 1)})
+
     def test_guidless_moves_and_multiple_copies_use_conservative_count(self):
         self.lua.execute(b'Old=NewItem(100,nil,"old"); Bags[0][1]=Old')
         self.baseline()

@@ -1,6 +1,7 @@
 import { lstat, mkdir, mkdtemp, readFile, rm, symlink, truncate, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { platform } from 'node:process'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -134,7 +135,15 @@ describe('extension directory importer', () => {
 
   it('rejects symbolic links anywhere in the package', async () => {
     await mkdir(join(sourceRoot, 'nested'))
-    await symlink(join(sourceRoot, 'extension.mjs'), join(sourceRoot, 'nested', 'linked.mjs'))
+    if (platform === 'win32') {
+      // Windows permits directory junctions without the file symlink privilege.
+      const target = join(testRoot, 'outside')
+      await mkdir(target)
+      await symlink(target, join(sourceRoot, 'nested', 'linked'), 'junction')
+    }
+    else {
+      await symlink(join(sourceRoot, 'extension.mjs'), join(sourceRoot, 'nested', 'linked.mjs'))
+    }
 
     await expect(importer.prepare(sourceRoot)).rejects.toThrow('cannot contain symbolic links')
   })

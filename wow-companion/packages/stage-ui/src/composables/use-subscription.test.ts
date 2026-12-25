@@ -5,11 +5,11 @@ import { capacitorCatalogCopy, currentCapacitorFromCustomerInfo, isOneMonthPerio
 const metadata = {
   capacitors: {
     'en': {
-      wowCompanion_go_monthly: { name: 'Go', benefit: 'Chat and speech' },
-      wowCompanion_plus_monthly: { name: 'Plus', benefit: 'More chat and speech' },
+      wow_companion_go_monthly: { name: 'Go', benefit: 'Chat and speech' },
+      wow_companion_plus_monthly: { name: 'Plus', benefit: 'More chat and speech' },
     },
     'zh-Hans': {
-      wowCompanion_go_monthly: { name: 'Go', benefit: '对话和语音' },
+      wow_companion_go_monthly: { name: 'Go', benefit: '对话和语音' },
     },
   },
 }
@@ -24,14 +24,14 @@ describe('currentCapacitorFromCustomerInfo', () => {
     const capacitor = currentCapacitorFromCustomerInfo({
       entitlements: {
         active: {
-          wowCompanion_go: {
+          wow_companion_go: {
             identifier: 'wow_companion_go',
             productIdentifier: 'rc_go_monthly',
             latestPurchaseDate: new Date('2026-10-01T00:00:00.000Z'),
             expirationDate: new Date('2026-11-01T00:00:00.000Z'),
             willRenew: false,
           },
-          wowCompanion_plus: {
+          wow_companion_plus: {
             identifier: 'wow_companion_plus',
             productIdentifier: 'rc_plus_monthly',
             latestPurchaseDate: new Date('2026-10-15T00:00:00.000Z'),

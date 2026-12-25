@@ -37,7 +37,7 @@ describe('useLinkedAccounts', () => {
           },
           isAuthenticated: ref(false),
           describeError: () => '',
-          buildCallbackURL: () => 'https://accounts.airi.build/ui/profile',
+          buildCallbackURL: () => 'https://accounts.wow-companion.test/ui/profile',
           messages: {
             listFailed: 'list failed',
             unlinkFailed: 'unlink failed',
@@ -61,8 +61,8 @@ describe('useLinkedAccounts', () => {
 
     expect(linkSocial).toHaveBeenCalledWith({
       provider: 'github',
-      callbackURL: 'https://accounts.airi.build/ui/profile',
-      errorCallbackURL: 'https://accounts.airi.build/ui/profile',
+      callbackURL: 'https://accounts.wow-companion.test/ui/profile',
+      errorCallbackURL: 'https://accounts.wow-companion.test/ui/profile',
     })
   })
 
@@ -96,7 +96,7 @@ describe('useLinkedAccounts', () => {
           },
           isAuthenticated: ref(false),
           describeError: () => 'boom',
-          buildCallbackURL: () => 'https://accounts.airi.build/ui/profile',
+          buildCallbackURL: () => 'https://accounts.wow-companion.test/ui/profile',
           messages: {
             listFailed: 'list failed',
             unlinkFailed: 'unlink failed',
@@ -157,8 +157,8 @@ describe('useLinkedAccounts link dispatch', () => {
     await holder.link('steam', 'Steam')
     expect(linkSteam).toHaveBeenCalledTimes(1)
     expect(linkSteam).toHaveBeenCalledWith({
-      callbackURL: 'https://accounts.airi.build/ui/profile',
-      errorCallbackURL: 'https://accounts.airi.build/ui/profile',
+      callbackURL: 'https://accounts.wow-companion.test/ui/profile',
+      errorCallbackURL: 'https://accounts.wow-companion.test/ui/profile',
     })
     expect(linkSocial).not.toHaveBeenCalled()
 
@@ -166,8 +166,8 @@ describe('useLinkedAccounts link dispatch', () => {
     expect(linkSocial).toHaveBeenCalledTimes(1)
     expect(linkSocial).toHaveBeenCalledWith({
       provider: 'google',
-      callbackURL: 'https://accounts.airi.build/ui/profile',
-      errorCallbackURL: 'https://accounts.airi.build/ui/profile',
+      callbackURL: 'https://accounts.wow-companion.test/ui/profile',
+      errorCallbackURL: 'https://accounts.wow-companion.test/ui/profile',
     })
     expect(linkSteam).toHaveBeenCalledTimes(1)
   })
@@ -212,7 +212,7 @@ async function mountLinkedAccounts(client: LinkedAccountsClient) {
         client,
         isAuthenticated: ref(false),
         describeError: () => '',
-        buildCallbackURL: () => 'https://accounts.airi.build/ui/profile',
+        buildCallbackURL: () => 'https://accounts.wow-companion.test/ui/profile',
         messages: {
           listFailed: 'list failed',
           unlinkFailed: 'unlink failed',

@@ -17,6 +17,8 @@ const phase = computed(() => {
     return 'demo'
   if (props.bridge?.config.paused)
     return 'paused'
+  if (diagnostic.value?.phase === 'connected' && props.bridge?.needsProfile)
+    return 'waiting-profile'
   if (diagnostic.value?.phase === 'connected' && props.bridge?.snapshot?.online === false)
     return 'waiting-character'
   if (diagnostic.value?.phase === 'connected' && props.bridge?.status !== 'live')
@@ -36,7 +38,7 @@ const timestamp = (value: string) => new Date(value).toLocaleTimeString()
       {{ tn('description') }}
     </p>
     <p role="status" :class="['font-medium']">
-      {{ tn(`phases.${phase}`) }}
+      {{ phase === 'waiting-profile' ? t('wow-companion.sync-character-profile') : tn(`phases.${phase}`) }}
     </p>
     <p v-if="diagnostic?.reason && enabled && bridge?.source === 'screen' && !bridge.config.paused" :class="['text-sm break-words']">
       {{ tn(`reasons.${diagnostic.reason}`) }}

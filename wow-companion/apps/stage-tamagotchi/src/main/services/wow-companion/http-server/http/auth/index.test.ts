@@ -48,7 +48,7 @@ describe('startLoopbackServer', () => {
 
     const response = await fetch(`http://127.0.0.1:${server.port}/callback?code=ok&state=state-1`, {
       headers: {
-        Origin: 'https://accounts.airi.build',
+        Origin: 'https://accounts.wow-companion.test',
       },
     })
 

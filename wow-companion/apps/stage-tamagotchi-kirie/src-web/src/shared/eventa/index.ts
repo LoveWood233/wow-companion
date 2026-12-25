@@ -136,27 +136,6 @@ export const getDesktopOverlayReadinessContract = defineInvokeEventa<DesktopOver
 export const captionIsFollowingWindowChanged = defineEventa<boolean>('eventa:event:electron:windows:caption-overlay:is-following-window-changed')
 export const captionGetIsFollowingWindow = defineInvokeEventa<boolean>('eventa:invoke:electron:windows:caption-overlay:get-is-following-window')
 
-export interface NoticeOpenPayload {
-  id?: string
-  route: string
-  type?: string
-  payload?: Record<string, any>
-}
-export interface NoticePendingPayload {
-  id: string
-  type?: string
-  payload?: Record<string, any>
-}
-
-// Notice window contract. The Godot host mirrors these ids and payload shapes
-// in WowCompanionDesktopEvents (src-godot/scripts/WowCompanionDesktopContracts.cs).
-export const noticeWindowEventa = {
-  openWindow: defineInvokeEventa<boolean, NoticeOpenPayload>('eventa:invoke:open:electron:windows:notice'),
-  windowAction: defineInvokeEventa<void, { id: string, action: 'confirm' | 'cancel' | 'close' }>('eventa:invoke:action:electron:windows:notice'),
-  pageMounted: defineInvokeEventa<NoticePendingPayload | undefined, { id?: string }>('eventa:invoke:page-mounted:electron:windows:notice'),
-  pageUnmounted: defineInvokeEventa<void, { id?: string }>('eventa:invoke:page-unmounted:electron:windows:notice'),
-}
-
 // Widgets / Adhoc window events
 export interface WidgetWindowSize {
   width?: number

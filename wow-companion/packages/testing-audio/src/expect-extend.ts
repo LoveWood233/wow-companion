@@ -46,7 +46,7 @@ export const expect = vitestExpect
  *
  * @example
  * normalizeSpeechText(' Hello, wow-companion! ')
- * // => 'helloairi'
+ * // => 'hellowowcompanion'
  */
 function normalizeSpeechText(value: string): string {
   return value

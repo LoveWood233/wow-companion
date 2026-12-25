@@ -1,4 +1,11 @@
 title: Companheiro de WoW
+connection-details:
+  reasons:
+    window-minimized: A janela do jogo está minimizada. Restaure-a para retomar a leitura.
+    window-occluded: Outra janela cobre a grade do jogo. Mova-a para retomar a leitura automaticamente.
+    grid-unreadable: A grade não aparece ou está desfocada. Confira o complemento, a escala e a calibração.
+    grid-invalid: Os dados da grade são inválidos. A leitura será repetida automaticamente. Se o problema persistir, confira as versões do jogo e do complemento.
+sync-character-profile: Sinal recebido. O complemento enviará automaticamente o perfil do personagem atual.
 description: Juntos em Azeroth. Leia o estado do personagem e reaja aos momentos importantes.
 product:
   about-title: Sobre o Companheiro de WoW
@@ -722,6 +729,9 @@ archives:
   diagnostics: 'Diagnóstico de conexão e configurações de captura'
   activity: 'Eventos e demonstrações'
 fixed-notices:
+  another-level_up: 'Nível {level}, {player}! Toca aqui!'
+  another-death: 'Respira um pouco, {player}. Estou aqui com você.'
+  another-revive: 'Que bom que você voltou, {player}! Vamos sem pressa.'
   level_up: '{player}, parabéns pelo nível {level}. Você está ficando mais forte.'
   death: '{player}, esta queda não encerra nossa jornada. Estou aqui para tentar de novo com você.'
   revive: 'Bem-vindo de volta, {player}. Mais aventuras nos esperam.'
@@ -746,3 +756,67 @@ player-address:
   saved: 'Nome salvo.'
   invalid: 'Digite de 1 a 40 caracteres, sem quebras de linha ou caracteres de controle.'
   conversation-hint: 'Você também pode dizer “call me Alex” no chat para salvar um nome personalizado fixo.'
+blue-posts:
+  menu: 'Ver o resumo das publicações azuis oficiais'
+  title: 'Publicações azuis oficiais'
+  prompt:
+    hotfix: 'A Blizzard publicou novas correções. Quer vê-las agora?'
+    updates: 'Há novas publicações da Blizzard. Quer vê-las agora?'
+    countdown: 'Fecha em {seconds} s'
+    accept: 'Sim'
+    dismiss: 'Não'
+  startup: 'Desde a última inicialização'
+  week: 'Últimos 7 dias'
+  timezone: 'Horário de Pequim'
+  updated: 'Atualizado em {time}'
+  total: 'Nenhuma mudança | 1 mudança | {count} mudanças'
+  category:
+    all: 'Tudo'
+    class: 'Mudanças nas classes'
+    game: 'Mudanças no jogo'
+    other: 'Outras notícias'
+  edition:
+    all: 'Todas as versões'
+    forever: 'Forever'
+    retail: 'Retail'
+    classic: 'Classic'
+    general: 'Geral'
+  source:
+    all: 'Todas as fontes'
+    china: 'WoW China'
+    news: 'WoW EUA (inglês)'
+    forums: 'Fóruns dos EUA (inglês)'
+  hotfix: 'Correção'
+  original: 'Ver original'
+  loading: 'Buscando publicações oficiais…'
+  unavailable: 'Não foi possível obter todas as publicações de {sources}. Algumas novidades podem estar faltando.'
+  error: 'Não foi possível carregar o resumo.'
+  link-error: 'Não foi possível abrir a publicação original.'
+  retry: 'Tentar novamente'
+  empty: 'Nenhuma publicação oficial nova neste período.'
+  missing: 'Nenhuma publicação disponível.'
+  no-match: 'Nenhuma publicação corresponde aos filtros.'
+  reset: 'Limpar filtros'
+  personal:
+    title: 'Mudanças na sua classe'
+    expand: 'Ver todas as {count} mudanças'
+    collapse: 'Ver menos'
+    notice: '{name}, a Blizzard publicou mudanças para a classe {className} em {date}. Veja a lista completa em “Mudanças nas classes”. {change}'
+    notice-us: '{name}, a Blizzard publicou mudanças para a classe {className} nos servidores dos EUA em {date}. Veja a lista completa em “Mudanças nas classes”. {change}'
+    classes:
+      WARRIOR: 'Guerreiro'
+      HUNTER: 'Caçador'
+      MAGE: 'Mago'
+      ROGUE: 'Ladino'
+      PALADIN: 'Paladino'
+      WARLOCK: 'Bruxo'
+      PRIEST: 'Sacerdote'
+      DRUID: 'Druida'
+      SHAMAN: 'Xamã'
+      DEATHKNIGHT: 'Cavaleiro da Morte'
+      MONK: 'Monge'
+      DEMONHUNTER: 'Caçador de Demônios'
+      EVOKER: 'Conjurante'
+      WITCH: 'Bruxa'
+      SLAYER: 'Matador'
+      INQUISITOR: 'Inquisidor'

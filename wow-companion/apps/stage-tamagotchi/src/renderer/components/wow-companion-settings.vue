@@ -114,6 +114,7 @@ const status = computed(() => {
 const isCurrent = computed(() => status.value === 'live' || status.value === 'demo')
 const error = computed(() => actionError.value || profile.error || profile.state.error || bridge.value?.error)
 const preferences = ['enabled', 'muted', 'quietInCombat', 'levelUp', 'zone', 'death', 'revive', 'allowDemo'] as const
+const lootPreferences = ['lootUpgrades', 'lootMaterials', 'lootQuestItems'] as const
 const demoActions = ['level_up', 'zone', 'death', 'revive', 'combat'] as const
 const goldAccounts = computed(() => profile.state.gold.accounts)
 const currentMoney = computed(() => {
@@ -232,9 +233,6 @@ onMounted(() => companion.start())
       <p :class="['mt-2 text-sm text-neutral-500 dark:text-neutral-400']">
         {{ tn('versions.isolation') }}
       </p>
-      <p v-if="game === 'forever'" :class="['mt-2 text-sm text-amber-700 dark:text-amber-300']">
-        {{ tn('versions.forever.preview') }}
-      </p>
     </header>
     <SettingsCard>
       <header>
@@ -261,8 +259,15 @@ onMounted(() => companion.start())
         <p :class="['text-sm text-neutral-500 dark:text-neutral-400']">
           {{ tn('start-bridge') }}
         </p>
-        <p v-if="bridge?.needsProfile || (error && (actionError || profile.error || profile.state.error || !bridge?.connection?.reason))" role="alert" :class="['break-words text-sm text-red-600 dark:text-red-400']">
-          {{ bridge?.needsProfile && !actionError && !profile.error && !profile.state.error ? tn('sync-character-profile') : formatCompanionError(error, t) }}
+        <p :class="['flex items-start gap-2 text-sm text-neutral-700 dark:text-neutral-200']">
+          <span aria-hidden="true" :class="['i-solar:mouse-linear mt-0.5 size-4 shrink-0']" />
+          {{ tn('capture-drag') }}
+        </p>
+        <p v-if="error && (actionError || profile.error || profile.state.error || (!bridge?.connection?.reason && !bridge?.needsProfile))" role="alert" :class="['break-words text-sm text-red-600 dark:text-red-400']">
+          {{ formatCompanionError(error, t) }}
+        </p>
+        <p v-else-if="bridge?.needsProfile" role="status" :class="['break-words text-sm text-neutral-500 dark:text-neutral-400']">
+          {{ tn('sync-character-profile') }}
         </p>
         <p v-if="message" role="status" :class="['text-sm text-primary-600 dark:text-primary-300']">
           {{ message }}
@@ -271,7 +276,7 @@ onMounted(() => companion.start())
           <div>
             <p :class="['text-xs text-neutral-500']">
               {{ tn('player') }}
-            </p><p>{{ snapshot.name }} · {{ snapshot.realm }}</p>
+            </p><p>{{ [snapshot.name, snapshot.realm].filter(Boolean).join(' · ') }}</p>
           </div>
           <div>
             <p :class="['text-xs text-neutral-500']">
@@ -339,6 +344,18 @@ onMounted(() => companion.start())
       </header>
       <div :class="['flex flex-col gap-5']">
         <FieldCheckbox v-for="key in preferences" :key="key" v-model="settings[key]" :label="tn(`options.${key}`)" :description="tn(`hints.${key}`)" :disabled="busy || !settingsLoaded" />
+        <fieldset :class="['min-w-0 space-y-4', 'border-t border-neutral-200 pt-3 dark:border-neutral-700']">
+          <legend :class="['pr-2 text-base font-semibold']">
+            {{ tn('loot-preferences.title') }}
+          </legend>
+          <p :class="['text-sm text-neutral-500 dark:text-neutral-400']">
+            {{ tn('loot-preferences.description') }}
+          </p>
+          <FieldCheckbox
+            v-for="key in lootPreferences" :key="key" v-model="settings[key]"
+            :label="tn(`loot-preferences.${key}`)" :disabled="busy || !settingsLoaded"
+          />
+        </fieldset>
         <FieldInput v-model="settings.cooldownSeconds" type="number" :label="tn('cooldown')" :description="tn('cooldown-description')" :disabled="busy || !settingsLoaded" />
         <div>
           <Button color="primary" variant="primary" :loading="busy" :disabled="!settingsLoaded" @click="perform(() => companion.setSettings(game, { ...settings }))">
@@ -564,6 +581,9 @@ onMounted(() => companion.start())
               <h2 :class="['text-lg font-semibold']">
                 {{ tn('capture') }}
               </h2>
+              <p :class="['mt-1 text-sm text-neutral-700 dark:text-neutral-200']">
+                {{ tn('capture-drag') }}
+              </p>
               <p :class="['mt-1 text-sm text-neutral-500 dark:text-neutral-400']">
                 {{ tn('capture-description') }}
               </p>

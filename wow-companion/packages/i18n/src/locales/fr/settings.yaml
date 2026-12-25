@@ -1280,7 +1280,7 @@ pages:
               Essayez un autre modèle ou fournisseur. Nous travaillons à prendre
               en charge toutes les voix pour ce modèle dès que possible. En cas
               d'urgence, n'hésitez pas à nous le signaler sur GitHub :
-              https://github.com/LoveWood233/wow-airi-companion/issues.
+              https://github.com/LoveWood233/wow-companion/issues.
             show_less: Afficher moins
             show_more: Afficher plus
             title: Fournisseur
@@ -1931,7 +1931,7 @@ pages:
                       <code>OLLAMA_HOST</code> lors du lancement de
                       l'application ou du serveur CLI Ollama. Pour plus
                       d'informations, consultez le <a
-                      href="https://airi.moeru.ai/docs/en/docs/manual/integrations/providers/chat/ollama">guide
+                      href="https://docs.ollama.com/faq">guide
                       d'intégration Ollama</a>.
     common:
       continueAnyway: Continuer quand même

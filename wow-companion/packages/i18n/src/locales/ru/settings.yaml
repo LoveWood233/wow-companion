@@ -1094,7 +1094,7 @@ pages:
             search_voices_placeholder: Поиск голосов...
             search_voices_results: Найдено {count} из {total} голосов
             unsupported_voice_warning_title: Нет поддерживаемых голосов
-            unsupported_voice_warning_content: Попробуйте другую модель или провайдер. Мы работаем над поддержкой всего голоса для этой модели как можно скорее. Если вам это необходимо, пожалуйста, сообщите нам на GitHub по адресу https://github.com/LoveWood233/wow-airi-companion/issues.
+            unsupported_voice_warning_content: Попробуйте другую модель или провайдер. Мы работаем над поддержкой всего голоса для этой модели как можно скорее. Если вам это необходимо, пожалуйста, сообщите нам на GitHub по адресу https://github.com/LoveWood233/wow-companion/issues.
             show_less: Показать меньше
             show_more: Показать больше
             title: Провайдер
@@ -1675,7 +1675,7 @@ pages:
                 validators:
                   openai-compatible-check-connectivity:
                     label: Дополнительные настройки необходимы Ollama
-                    content: К сожалению, произошла проверка соединения для Ollama. Не волнуйтесь, для копий Ollama требуется дополнительная конфигурация для передачи Ollama. Необходимо установить <code>OLLAMA_HOST</code> явно при запуске приложения Ollama или Ollama CLI сервера, для получения подробной информации смотрите руководство по интеграции <a href="https://airi.moeru.ai/docs/en/docs/manual/integrations/providers/chat/ollama">Ollama</a>.
+                    content: К сожалению, произошла проверка соединения для Ollama. Не волнуйтесь, для копий Ollama требуется дополнительная конфигурация для передачи Ollama. Необходимо установить <code>OLLAMA_HOST</code> явно при запуске приложения Ollama или Ollama CLI сервера, для получения подробной информации смотрите руководство по интеграции <a href="https://docs.ollama.com/faq">Ollama</a>.
     common:
       continueAnyway: Продолжить всё равно
       goToModelSelection: Выберите модель →

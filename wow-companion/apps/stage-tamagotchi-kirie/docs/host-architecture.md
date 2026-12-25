@@ -43,7 +43,6 @@ Display placement uses one atomic snapshot. Kirie's pointer-inside result overri
 Godot owns resize, movement, close requests, and child cleanup.
 Window managers own reuse, keyed Devtools lookup, route requests, and service attachments.
 Settings retains its latest route before readiness.
-Notice resolves once, with `true` for confirmation and `false` for cancellation or close.
 Transparency requires alpha in the CEF background, root viewport, and each native window.
 
 Godot exits children before parents. Manager `TreeExiting` callbacks clear child references before Main disposes services.

@@ -3,10 +3,13 @@
   "type": "module",
   "version": "0.12.0-beta.5",
   "private": true,
-  "description": "manifest.json description",
+  "description": "Forward Claude Code user prompt hooks to the WoW Companion channel server",
   "bin": {
-    "tsdown": "./dist/run.js"
+    "wow-companion-plugin-claude-code-cli": "./dist/run.mjs"
   },
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsdown",
     "dev": "tsx ./src/run.ts",
@@ -15,14 +18,9 @@
   "dependencies": {
     "@guiiai/logg": "catalog:",
     "@wow-companion/server-sdk": "workspace:*",
-    "cac": "catalog:",
-    "debug": "catalog:",
-    "destr": "catalog:",
-    "vue": "catalog:"
+    "cac": "catalog:"
   },
   "devDependencies": {
-    "@anthropic-ai/claude-code": "catalog:",
-    "tsx": "catalog:",
-    "vue-tsc": "catalog:"
+    "tsx": "catalog:"
   }
 }

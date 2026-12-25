@@ -62,6 +62,7 @@ export class EquipmentPromptController {
   private readonly waiting = new Set<string>()
   private readonly seen = new Map<string, number>()
   private readonly reviewed = new Map<string, number>()
+  private readonly announced = new Set<string>()
   private current: ActivePrompt | undefined
   private timer: ReturnType<typeof setTimeout> | undefined
   private stoppingAudio = 0
@@ -76,6 +77,21 @@ export class EquipmentPromptController {
   /** The owner supplies fresh bridge state. Missing or invalid observations cancel their pending suggestions. */
   observe(game: GameVersion, state: CompanionState) {
     this.states.set(game, state)
+    const bridge = state.bridge
+    const player = bridge?.snapshot
+    if (!state.settings.lootUpgrades && bridge && player && state.game === game) {
+      // The three streams can arrive in any order. Re-enabling alerts must not replay a disabled pickup.
+      const identity = JSON.stringify([game, player.session, player.guid])
+      const offer = bridge.equipmentOffer
+      let through = this.seen.get(identity) ?? 0
+      if (offer?.s === player.session && offer.g === player.guid)
+        through = Math.max(through, offer.id)
+      for (const record of [...bridge.equipmentComparisons, ...bridge.equipment ?? []]) {
+        if (record.guid === player.guid && record.session === player.session)
+          through = Math.max(through, record.id)
+      }
+      this.seen.set(identity, through)
+    }
     this.tick()
   }
 
@@ -98,7 +114,7 @@ export class EquipmentPromptController {
     const bridge = state?.bridge
     const snapshot = bridge?.snapshot
     const offer = bridge?.equipmentOffer
-    if (!state || state.game !== game || !hasFreshCompanionObservation(state, now) || !state.settings.enabled || state.error || !bridge || bridge.error
+    if (!state || !state.settings.lootUpgrades || state.game !== game || !hasFreshCompanionObservation(state, now) || !state.settings.enabled || state.error || !bridge || bridge.error
       || bridge.equipmentOfferError || bridge.equipmentComparisonError || bridge.status !== 'live' || bridge.source !== 'screen'
       || !snapshot?.online || !this.host.currentPlayer(game, snapshot) || snapshot.combat || snapshot.dead || !offer || offer.st !== 'ready'
       || offer.s !== snapshot.session || offer.g !== snapshot.guid || offer.until * 1000 <= now) {
@@ -111,8 +127,7 @@ export class EquipmentPromptController {
       || comparison.current?.itemID !== offer.old || comparison.current.itemLevel !== offer.ol) {
       return
     }
-    const assessment = assessEquipment(comparison)
-    if (assessment.verdict !== 'upgrade' && assessment.reason !== 'primary_upgrade_tradeoff')
+    if (assessEquipment(comparison).verdict !== 'upgrade')
       return
     const identity = JSON.stringify([game, offer.s, offer.g])
     const mode = this.host.equipmentMode?.(game, snapshot) ?? 'voice'
@@ -123,7 +138,7 @@ export class EquipmentPromptController {
     const offered = this.candidate(game, now)
     const candidates = offered ? [offered] : []
     const state = this.states.get(game)
-    if (!state || state.game !== game || !hasFreshCompanionObservation(state, now))
+    if (!state || !state.settings.lootUpgrades || state.game !== game || !hasFreshCompanionObservation(state, now))
       return candidates
     const { bridge } = state
     const snapshot = bridge.snapshot
@@ -132,20 +147,19 @@ export class EquipmentPromptController {
       return candidates
     }
 
-    // A review is informational. It requires a recent acquisition, never a saved comparison or a manual bag rescan.
+    // A confirmed upgrade can arrive without an offer when in-game confirmation is disabled.
     for (const comparison of [...bridge.equipmentComparisons].sort((a, b) => b.id - a.id)) {
       if (comparison.v !== 2 || comparison.session !== snapshot.session || comparison.guid !== snapshot.guid
         || comparison.class !== snapshot.class || (snapshot.profileObservedAt === undefined && comparison.spec !== snapshot.spec)
         || comparison.observedAt * 1000 > now + 5000 || now - comparison.observedAt * 1000 > 180_000
-        || !comparison.current || comparison.candidate.itemLevel <= comparison.current.itemLevel
+        || !comparison.current || comparison.candidate.itemLevel < comparison.current.itemLevel
         || bridge.equipmentOffer?.id === comparison.id) {
         continue
       }
       const acquired = bridge.equipment?.some(item => item.source === 'bag_added' && item.id === comparison.id
         && item.session === comparison.session && item.guid === comparison.guid
         && item.itemID === comparison.candidate.itemID && item.observedAt === comparison.observedAt)
-      const assessment = assessEquipment(comparison)
-      if (!acquired || assessment.verdict !== 'review' || assessment.reason === 'primary_upgrade_tradeoff')
+      if (!acquired || assessEquipment(comparison).verdict !== 'upgrade')
         continue
       const identity = JSON.stringify([game, comparison.session, comparison.guid])
       if (comparison.id <= (this.seen.get(identity) ?? 0))
@@ -169,7 +183,7 @@ export class EquipmentPromptController {
       const observed = this.candidates(current.game, now).find(candidate => candidate.key === current.key)
       const actionable = !current.offer && [...this.states.keys()].some((game) => {
         const candidate = this.candidate(game, now)
-        return candidate && candidate.comparison.id > (this.seen.get(candidate.identity) ?? 0)
+        return candidate && !this.announced.has(candidate.key) && candidate.comparison.id > (this.seen.get(candidate.identity) ?? 0)
       })
       if (!observed || observed.key !== current.key || (current.sessionId !== undefined && this.host.sessionId() !== current.sessionId)
         || actionable || this.host.busy(current.playback?.turnId)) {
@@ -196,7 +210,7 @@ export class EquipmentPromptController {
     if (!this.current && !this.stoppingAudio) {
       for (const candidate of candidates) {
         const seen = candidate.offer ? this.seen : this.reviewed
-        if (candidate.comparison.id <= (seen.get(candidate.identity) ?? 0))
+        if (this.announced.has(candidate.key) || candidate.comparison.id <= (seen.get(candidate.identity) ?? 0))
           continue
         this.waiting.add(candidate.key)
         if (candidate.expiresAt - now < 10_000) {
@@ -223,6 +237,10 @@ export class EquipmentPromptController {
 
   private begin(candidate: Candidate, sessionId: string | undefined, now: number) {
     this.consume(candidate)
+    // A late offer for the same acquisition cannot repeat the alert. Other pending offers retain their own IDs.
+    this.announced.add(candidate.key)
+    if (this.announced.size > 64)
+      this.announced.delete(this.announced.values().next().value!)
     const current: ActivePrompt = {
       ...candidate,
       sessionId,

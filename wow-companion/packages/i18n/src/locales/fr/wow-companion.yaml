@@ -1,4 +1,11 @@
 title: Compagnon WoW
+connection-details:
+  reasons:
+    window-minimized: La fenêtre du jeu est réduite. Restaurez-la pour reprendre la lecture.
+    window-occluded: Une fenêtre recouvre la grille du jeu. Déplacez-la pour reprendre automatiquement la lecture.
+    grid-unreadable: La grille est absente ou floue. Vérifiez le module, l’échelle et le calibrage.
+    grid-invalid: Les données de la grille sont invalides. Nouvel essai automatique. Si le problème persiste, vérifiez les versions du jeu et du module.
+sync-character-profile: Le signal est reçu. Le module enverra automatiquement le profil du personnage actuel.
 description: Ensemble en Azeroth. Observez l’état du personnage et réagissez aux moments importants.
 product:
   about-title: À propos de Compagnon WoW
@@ -727,6 +734,9 @@ archives:
   diagnostics: 'Diagnostic de connexion et paramètres de capture'
   activity: 'Événements et démonstrations'
 fixed-notices:
+  another-level_up: 'Niveau {level}, {player} ! Tape-m’en cinq !'
+  another-death: 'Reprends ton souffle, {player}. Je suis là avec toi.'
+  another-revive: 'Ça fait plaisir de te revoir, {player} ! On a le temps.'
   level_up: '{player}, félicitations pour le niveau {level}. Tu deviens plus fort.'
   death: '{player}, cette chute ne met pas fin à notre voyage. Je suis là pour réessayer avec toi.'
   revive: 'Bon retour, {player}. D’autres aventures nous attendent.'
@@ -751,3 +761,67 @@ player-address:
   saved: 'Nom enregistré.'
   invalid: 'Saisis 1 à 40 caractères, sans saut de ligne ni caractère de contrôle.'
   conversation-hint: 'Tu peux aussi dire « call me Alex » dans la discussion pour enregistrer un nom personnalisé fixe.'
+blue-posts:
+  menu: 'Voir le résumé des messages bleus officiels'
+  title: 'Messages bleus officiels'
+  prompt:
+    hotfix: 'Blizzard a publié des correctifs. Les consulter maintenant ?'
+    updates: 'Blizzard a publié de nouveaux messages. Les consulter maintenant ?'
+    countdown: 'Fermeture dans {seconds} s'
+    accept: 'Oui'
+    dismiss: 'Non'
+  startup: 'Depuis le dernier lancement'
+  week: '7 derniers jours'
+  timezone: 'Heure de Pékin'
+  updated: 'Mis à jour le {time}'
+  total: 'Aucun changement | 1 changement | {count} changements'
+  category:
+    all: 'Tout'
+    class: 'Classes'
+    game: 'Jeu'
+    other: 'Autres actualités'
+  edition:
+    all: 'Toutes les versions'
+    forever: 'Forever'
+    retail: 'Version actuelle'
+    classic: 'Classic'
+    general: 'Général'
+  source:
+    all: 'Toutes les sources'
+    china: 'WoW Chine'
+    news: 'WoW US (anglais)'
+    forums: 'Forums US (anglais)'
+  hotfix: 'Correctif'
+  original: 'Voir l’original'
+  loading: 'Recherche des messages officiels…'
+  unavailable: 'Certains messages de {sources} n’ont pas pu être récupérés. Des nouveautés peuvent manquer.'
+  error: 'Impossible de charger le résumé.'
+  link-error: 'Impossible d’ouvrir le message d’origine.'
+  retry: 'Réessayer'
+  empty: 'Aucun nouveau message officiel sur cette période.'
+  missing: 'Aucun message disponible.'
+  no-match: 'Aucun message ne correspond aux filtres.'
+  reset: 'Effacer les filtres'
+  personal:
+    title: 'Changements pour ta classe'
+    expand: 'Voir les {count} changements'
+    collapse: 'Réduire'
+    notice: '{name}, Blizzard a annoncé des changements pour la classe {className} le {date}. Retrouve la liste complète dans « Classes ». {change}'
+    notice-us: '{name}, Blizzard a annoncé des changements pour la classe {className} sur les serveurs américains le {date}. Retrouve la liste complète dans « Classes ». {change}'
+    classes:
+      WARRIOR: 'Guerrier'
+      HUNTER: 'Chasseur'
+      MAGE: 'Mage'
+      ROGUE: 'Voleur'
+      PALADIN: 'Paladin'
+      WARLOCK: 'Démoniste'
+      PRIEST: 'Prêtre'
+      DRUID: 'Druide'
+      SHAMAN: 'Chaman'
+      DEATHKNIGHT: 'Chevalier de la mort'
+      MONK: 'Moine'
+      DEMONHUNTER: 'Chasseur de démons'
+      EVOKER: 'Évocateur'
+      WITCH: 'Sorcière'
+      SLAYER: 'Pourfendeur'
+      INQUISITOR: 'Inquisiteur'

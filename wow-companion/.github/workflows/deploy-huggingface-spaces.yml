@@ -8,6 +8,7 @@ on:
 
 jobs:
   deploy:
+    if: vars.HF_SPACE != ''
     name: Deploy
     runs-on: ubuntu-latest
     steps:
@@ -17,8 +18,9 @@ jobs:
           lfs: true
 
       - run: |-
-          git clone https://$HF_USERNAME:$HF_TOKEN@huggingface.co/spaces/moeru-ai/airi --depth 1 apps/stage-web/dist
+          git clone https://$HF_USERNAME:$HF_TOKEN@huggingface.co/spaces/"$HF_SPACE" --depth 1 apps/stage-web/dist
         env:
+          HF_SPACE: ${{ vars.HF_SPACE }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_USERNAME: ${{ secrets.HF_USERNAME }}
 
@@ -47,6 +49,7 @@ jobs:
       - if: steps.wow_companion_diff.outputs.changes == 'true'
         working-directory: ./apps/stage-web/dist
         env:
+          HF_SPACE: ${{ vars.HF_SPACE }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_USERNAME: ${{ secrets.HF_USERNAME }}
         run: |-

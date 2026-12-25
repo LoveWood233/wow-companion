@@ -1,5 +1,5 @@
 /** Source repository for this product. */
-export const WOW_COMPANION_PROJECT_URL = 'https://github.com/LoveWood233/wow-airi-companion'
+export const WOW_COMPANION_PROJECT_URL = 'https://github.com/LoveWood233/wow-companion'
 
 /** Product setup and operation documentation. */
 export const WOW_COMPANION_DOCUMENTATION_URL = `${WOW_COMPANION_PROJECT_URL}/blob/main/README.md`

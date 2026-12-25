@@ -1123,7 +1123,7 @@ pages:
             unsupported_voice_warning_title: 未支援的語音
             unsupported_voice_warning_content: >-
               嘗試使用不同的模型或提供者。我們正努力盡快支援此模型的所有語音；若你急需此功能，請在 GitHub
-              回報：https://github.com/LoveWood233/wow-airi-companion/issues。
+              回報：https://github.com/LoveWood233/wow-companion/issues。
             show_less: 顯示更少
             show_more: 顯示更多
             title: 選擇語音合成服務來源
@@ -1712,7 +1712,7 @@ pages:
                       很抱歉，Ollama 連接檢查失敗。不要擔心，如果使用 Ollama，需要額外配置才能通過 Ollama。
                       您需要在啟動 Olama 應用程序或 Ollama CLI 伺服器時明確設置
                       <code>OLLAMA_HOST</code> 詳情，請檢查 <a
-                      href="https://airi.moeru.ai/docs/en/docs/manual/integrations/providers/chat/ollama">Ollama
+                      href="https://docs.ollama.com/faq">Ollama
                       集成指南</a>。
     common:
       continueAnyway: 仍然繼續

@@ -123,6 +123,8 @@ export const eventSchema = pipe(object({
   minimumLevel: optional(measuredLevel),
   healthPercent: optional(pipe(count, maxValue(19))),
   itemId: optional(positiveEventInteger),
+  // Older addons send uncategorized loot. The event log retains it without a notification.
+  lootCategory: optional(picklist(['equipment', 'material', 'quest', 'other'])),
   itemName: optional(nullable(pipe(string(), minLength(1), maxLength(128)))),
   quantity: optional(positiveEventInteger),
   timestamp: string(),
@@ -201,6 +203,9 @@ export const settingsSchema = object({
   zone: boolean(),
   death: boolean(),
   revive: boolean(),
+  lootUpgrades: optional(boolean(), true),
+  lootMaterials: optional(boolean(), false),
+  lootQuestItems: optional(boolean(), false),
   cooldownSeconds: pipe(number(), integer(), minValue(0), maxValue(300)),
 })
 
@@ -219,6 +224,9 @@ export const defaultSettings: CompanionSettings = {
   zone: true,
   death: true,
   revive: true,
+  lootUpgrades: true,
+  lootMaterials: false,
+  lootQuestItems: false,
   cooldownSeconds: 20,
 }
 

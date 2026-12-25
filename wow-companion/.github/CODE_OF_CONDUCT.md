@@ -51,7 +51,7 @@ decisions when appropriate.
 ## Scope
 
 This Code of Conduct applies within all community spaces related to
-[moeru-ai/wow-companion](https://github.com/moeru-ai/airi), and also applies when
+[LoveWood233/wow-companion](https://github.com/LoveWood233/wow-companion), and also applies when
 an individual is officially representing the community in public spaces.
 Examples of representing our community include using an official email address,
 posting via an official social media account, or acting as an appointed

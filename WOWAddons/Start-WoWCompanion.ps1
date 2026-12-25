@@ -16,34 +16,21 @@ if (-not (Test-Path -LiteralPath (Join-Path $CompanionPath 'apps\stage-tamagotch
     throw "魔兽陪伴精灵 source was not found: $CompanionPath. Pass -CompanionPath with the source directory."
 }
 Write-Output '正在启动魔兽陪伴精灵。开启陪伴连接后，程序会自动管理桥接。'
+$CompanionPath = (Resolve-Path -LiteralPath $CompanionPath).ProviderPath
+if ([string]::IsNullOrWhiteSpace($UserDataPath)) {
+    $UserDataPath = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.wow-companion'
+}
+$resolvedUserDataPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($UserDataPath.Trim())
 $oldUserDataPath = $env:APP_USER_DATA_PATH
 Push-Location -LiteralPath $CompanionPath
 try {
-    $usingDefaultUserDataPath = [string]::IsNullOrWhiteSpace($UserDataPath)
-    if ($usingDefaultUserDataPath) {
-        $UserDataPath = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.wow-companion'
-    }
-    $resolvedUserDataPath = [System.IO.Path]::GetFullPath($UserDataPath.Trim())
-    if ($usingDefaultUserDataPath) {
-        $hasNewData = (Test-Path -LiteralPath (Join-Path $resolvedUserDataPath 'Local Storage') -PathType Container) -or (Test-Path -LiteralPath (Join-Path $resolvedUserDataPath 'app-config.json') -PathType Leaf)
-        $previousProfiles = @(
-            (Join-Path ([Environment]::GetFolderPath('UserProfile')) '.airi-wow-companion'),
-            (Join-Path ([Environment]::GetFolderPath('ApplicationData')) '@proj-airi\stage-tamagotchi')
-        )
-        foreach ($oldProfile in $previousProfiles) {
-            $hasOldData = (Test-Path -LiteralPath (Join-Path $oldProfile 'Local Storage') -PathType Container) -or (Test-Path -LiteralPath (Join-Path $oldProfile 'app-config.json') -PathType Leaf)
-            if (-not $hasNewData -and $hasOldData) {
-                throw "Existing 魔兽陪伴精灵 data was found at $oldProfile. Close the previous application, then run node apps/stage-tamagotchi/scripts/migrate-profile.mjs --source '$oldProfile' --target '$resolvedUserDataPath' --source-closed from the wow-companion source directory. The original profile remains available for rollback. An explicit -UserDataPath selects an independent profile."
-            }
-        }
-    }
     New-Item -ItemType Directory -Path $resolvedUserDataPath -Force | Out-Null
     # Keep the profile outside AppData, which packaged launchers can redirect.
     $env:APP_USER_DATA_PATH = $resolvedUserDataPath
     Write-Output "魔兽陪伴精灵数据目录： $resolvedUserDataPath"
     Write-Output "魔兽陪伴精灵程序目录： $CompanionPath"
     $appPath = Join-Path $CompanionPath 'apps\stage-tamagotchi'
-    $packagedVersion = '2.29.3'
+    $packagedVersion = '2.30.7'
     $packaged = Join-Path $appPath "dist-portable-$packagedVersion\win-unpacked\wow-companion.exe"
     $usePackaged = -not $Dev -and (Test-Path -LiteralPath $packaged -PathType Leaf)
     if (-not $usePackaged) {
